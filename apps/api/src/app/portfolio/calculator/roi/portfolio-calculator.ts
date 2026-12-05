@@ -1,4 +1,3 @@
-import { PortfolioCalculator } from '@ghostfolio/api/app/portfolio/calculator/portfolio-calculator';
 import { AccumulatedValues } from '@ghostfolio/api/app/portfolio/interfaces/accumulated-values.interface';
 import { HoldingPerformance } from '@ghostfolio/api/app/portfolio/interfaces/holding-performance.interface';
 import { InvestedCapital } from '@ghostfolio/api/app/portfolio/interfaces/invested-capital.interface';
@@ -14,6 +13,8 @@ import { PerformanceCalculationType } from '@ghostfolio/common/types/performance
 
 import { Big } from 'big.js';
 import { mapValues, sortedLastIndex } from 'lodash-es';
+
+import { PortfolioCalculatorExtended } from '../portfolio-calculator-extended';
 
 /**
  * Return on Investment (ROI): the gain divided by the invested capital, without
@@ -35,7 +36,7 @@ import { mapValues, sortedLastIndex } from 'lodash-es';
  * keeps its share of the gain. Therefore money which moves from one holding to
  * another on different dates counts two times.
  */
-export class RoiPortfolioCalculator extends PortfolioCalculator {
+export class RoiPortfolioCalculator extends PortfolioCalculatorExtended {
   protected calculateOverallPerformance({
     accumulatedValuesByDate,
     positions
@@ -300,34 +301,5 @@ export class RoiPortfolioCalculator extends PortfolioCalculator {
     }
 
     return investedCapitalByDate;
-  }
-
-  protected getSymbolMetrics(
-    _params: {
-      chartDateMap: { [date: string]: boolean };
-      end: Date;
-      exchangeRates: { [dateString: string]: number };
-      marketSymbolMap: { [date: string]: { [symbol: string]: Big } };
-      start: Date;
-    } & AssetProfileIdentifier
-  ): HoldingPerformance {
-    throw new Error('Method not implemented.');
-  }
-
-  private getHoldingPerformanceWithInvestedCapital({
-    holdingPerformance,
-    investedCapital,
-    investedCapitalWithCurrencyEffect
-  }: {
-    daysInMarket: number;
-    holdingPerformance: HoldingPerformance;
-    investedCapital: Big;
-    investedCapitalByDateRange: { [key: DateRange]: Big };
-    investedCapitalWithCurrencyEffect: Big;
-  }): HoldingPerformance {
-    const result = { ...holdingPerformance };
-    result.averageInvestment = investedCapital;
-    result.averageInvestmentWithCurrencyEffect = investedCapitalWithCurrencyEffect;
-    return result;
   }
 }

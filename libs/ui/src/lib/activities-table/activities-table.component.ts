@@ -1,6 +1,13 @@
-import { DEFAULT_PAGE_SIZE, TAG_ID_EXCLUDE_FROM_ANALYSIS } from '@ghostfolio/common/config';
+import {
+  DEFAULT_PAGE_SIZE,
+  TAG_ID_EXCLUDE_FROM_ANALYSIS
+} from '@ghostfolio/common/config';
 import { ConfirmationDialogType } from '@ghostfolio/common/enums';
-import { getLocale, isDraftActivity, isAccountExcluded } from '@ghostfolio/common/helper';
+import {
+  getLocale,
+  isDraftActivity,
+  isAccountExcluded
+} from '@ghostfolio/common/helper';
 import {
   Activity,
   AssetProfileIdentifier

@@ -1,4 +1,4 @@
-import { PortfolioCalculator } from '@ghostfolio/api/app/portfolio/calculator/portfolio-calculator';
+import { PortfolioCalculatorExtended } from '@ghostfolio/api/app/portfolio/calculator/portfolio-calculator-extended';
 import { HoldingPerformance } from '@ghostfolio/api/app/portfolio/interfaces/holding-performance.interface';
 import { PerformancePercentages } from '@ghostfolio/api/app/portfolio/types/performance-percentages.type';
 import { AssetProfileIdentifier } from '@ghostfolio/common/interfaces';
@@ -7,7 +7,7 @@ import { PerformanceCalculationType } from '@ghostfolio/common/types/performance
 
 import Big from 'big.js';
 
-export class MwrPortfolioCalculator extends PortfolioCalculator {
+export class MwrPortfolioCalculator extends PortfolioCalculatorExtended {
   protected calculateOverallPerformance(): PortfolioSnapshot {
     throw new Error('Method not implemented.');
   }
@@ -35,7 +35,9 @@ export class MwrPortfolioCalculator extends PortfolioCalculator {
       start: Date;
     } & AssetProfileIdentifier
   ): HoldingPerformance {
-    throw new Error('Method not implemented.');
+    throw new Error(
+      'Method not implemented. {' + JSON.stringify(_params) + '}'
+    );
   }
 
   protected getPerformanceCalculationType() {

@@ -1,9 +1,9 @@
-import { PortfolioCalculator } from '@ghostfolio/api/app/portfolio/calculator/portfolio-calculator';
+import { PortfolioCalculatorExtended } from '@ghostfolio/api/app/portfolio/calculator/portfolio-calculator-extended';
 import { AccumulatedValues } from '@ghostfolio/api/app/portfolio/interfaces/accumulated-values.interface';
+import { HoldingPerformanceValuation } from '@ghostfolio/api/app/portfolio/interfaces/holding-performance-valuation.interface';
 import { HoldingPerformance } from '@ghostfolio/api/app/portfolio/interfaces/holding-performance.interface';
 import { InvestedCapital } from '@ghostfolio/api/app/portfolio/interfaces/invested-capital.interface';
 import { PortfolioCalculatorHolding } from '@ghostfolio/api/app/portfolio/interfaces/portfolio-calculator-holding.interface';
-import { HoldingPerformanceValuation } from '@ghostfolio/api/app/portfolio/interfaces/holding-performance-valuation.interface';
 import { PerformancePercentages } from '@ghostfolio/api/app/portfolio/types/performance-percentages.type';
 import { getFactor } from '@ghostfolio/api/helper/portfolio.helper';
 import {
@@ -17,7 +17,9 @@ import { PerformanceCalculationType } from '@ghostfolio/common/types/performance
 import { Big } from 'big.js';
 import { mapValues } from 'lodash-es';
 
-export class RoiTwrPortfolioCalculator extends PortfolioCalculator {
+import { PortfolioCalculatorActivityItem } from '../../interfaces/portfolio-calculator-activity-item.interface';
+
+export class RoiTwrPortfolioCalculator extends PortfolioCalculatorExtended {
   private static readonly ACTIVITY_TYPES_FOR_COUNT = new Set([
     'BUY',
     'SELL',
@@ -65,16 +67,16 @@ export class RoiTwrPortfolioCalculator extends PortfolioCalculator {
     return mapValues(accumulatedValuesByDate, (accumulatedValues, date) => {
       const performancePercentages =
         this.getPerformancePercentagesOfAccumulatedValues({
-        accumulatedValues,
-        ...investedCapitalByDate[date]
+          accumulatedValues,
+          ...investedCapitalByDate[date]
         });
 
       return {
         ...performancePercentages,
         timeWeightedPerformanceInPercentage:
-        performancePercentages.netPerformanceInPercentage,
+          performancePercentages.netPerformanceInPercentage,
         timeWeightedPerformanceInPercentageWithCurrencyEffect:
-        performancePercentages.netPerformanceInPercentageWithCurrencyEffect
+          performancePercentages.netPerformanceInPercentageWithCurrencyEffect
       };
     });
   }
@@ -168,8 +170,13 @@ export class RoiTwrPortfolioCalculator extends PortfolioCalculator {
       items
     } = valuation;
 
-    let investedCapital = new Big(0);
-    let investedCapitalWithCurrencyEffect = new Big(0);
+    let investedCapital =
+      holdingPerformance.investmentValuesAccumulated[start.toDateString()] ??
+      this.ZERO;
+    let investedCapitalWithCurrencyEffect =
+      holdingPerformance.investmentValuesWithCurrencyEffect[
+        start.toDateString()
+      ] ?? this.ZERO;
 
     for (let i = 0; i <= indexOfEndActivity; i += 1) {
       const item = items[i];
@@ -184,14 +191,15 @@ export class RoiTwrPortfolioCalculator extends PortfolioCalculator {
     }
 
     const {
-      investmentValuesWithCurrencyEffect: legacyInvestmentValuesWithCurrencyEffect,
+      investmentValuesWithCurrencyEffect:
+        legacyInvestmentValuesWithCurrencyEffect,
       investmentValuesAccumulated: legacyInvestmentValuesAccumulated,
       investmentValuesAccumulatedWithCurrencyEffect:
         legacyInvestmentValuesAccumulatedWithCurrencyEffect
     } = this.getLegacyInvestmentValues({
-        activities,
-        indexOfEndActivity
-      });
+      activities,
+      indexOfEndActivity
+    });
 
     const netPerformancePercentageWithCurrencyEffectMap: {
       [key: DateRange]: Big;
@@ -212,13 +220,14 @@ export class RoiTwrPortfolioCalculator extends PortfolioCalculator {
       let investmentBasis = (
         currentValuesWithCurrencyEffect[startDateString] ?? this.ZERO
       ).plus(
-        (legacyInvestmentValuesAccumulatedWithCurrencyEffect[endDateString] ??
-          this.ZERO)
-          .minus(
-            legacyInvestmentValuesAccumulatedWithCurrencyEffect[
-              startDateString
-            ] ?? this.ZERO
-          )
+        (
+          legacyInvestmentValuesAccumulatedWithCurrencyEffect[endDateString] ??
+          this.ZERO
+        ).minus(
+          legacyInvestmentValuesAccumulatedWithCurrencyEffect[
+            startDateString
+          ] ?? this.ZERO
+        )
       );
 
       if (!investmentBasis.gt(0)) {
@@ -240,7 +249,8 @@ export class RoiTwrPortfolioCalculator extends PortfolioCalculator {
       investedCapitalByDateRange: {},
       investedCapitalValues: {},
       investedCapitalValuesWithCurrencyEffect: {},
-      investmentValuesWithCurrencyEffect: legacyInvestmentValuesWithCurrencyEffect,
+      investmentValuesWithCurrencyEffect:
+        legacyInvestmentValuesWithCurrencyEffect,
       investmentValuesAccumulated: legacyInvestmentValuesAccumulated,
       investmentValuesAccumulatedWithCurrencyEffect:
         legacyInvestmentValuesAccumulatedWithCurrencyEffect,
@@ -341,38 +351,44 @@ export class RoiTwrPortfolioCalculator extends PortfolioCalculator {
           activity.quantity.mul(activity.unitPriceInBaseCurrency ?? this.ZERO)
         );
 
-        totalInvestmentWithCurrencyEffect = totalInvestmentWithCurrencyEffect.plus(
-          activity.quantity.mul(
-            activity.unitPriceInBaseCurrencyWithCurrencyEffect ?? this.ZERO
-          )
-        );
+        totalInvestmentWithCurrencyEffect =
+          totalInvestmentWithCurrencyEffect.plus(
+            activity.quantity.mul(
+              activity.unitPriceInBaseCurrencyWithCurrencyEffect ?? this.ZERO
+            )
+          );
       } else if (activity.type === 'SELL' && totalUnits.gt(0)) {
+        const investmentChangeWithCurrencyEffect =
+          this.getSmallerAmountOfSellTransactionEitherByMarketPriceOrByInitialInvestmentPrice(
+            activity,
+            totalUnits,
+            totalInvestmentWithCurrencyEffect,
+            (activity) =>
+              activity.unitPriceInBaseCurrencyWithCurrencyEffect ?? this.ZERO
+          );
+        const investmentChange =
+          this.getSmallerAmountOfSellTransactionEitherByMarketPriceOrByInitialInvestmentPrice(
+            activity,
+            totalUnits,
+            totalInvestment,
+            (activity) => activity.unitPriceInBaseCurrency ?? this.ZERO
+          );
+
         investmentValuesWithCurrencyEffect[activity.date] = (
           investmentValuesWithCurrencyEffect[activity.date] ?? this.ZERO
-        ).plus(
-          activity.quantity
-            .mul(
-              activity.unitPriceInBaseCurrencyWithCurrencyEffect ?? this.ZERO
-            )
-            .mul(getFactor(activity.type))
-        );
+        ).plus(investmentChangeWithCurrencyEffect);
 
-        totalInvestment = totalInvestment.plus(
-          activity.quantity
-            .mul(activity.unitPriceInBaseCurrency ?? this.ZERO)
-            .mul(getFactor(activity.type))
-        );
+        totalInvestment = totalInvestment.plus(investmentChange);
 
-        totalInvestmentWithCurrencyEffect = totalInvestmentWithCurrencyEffect.plus(
-          activity.quantity
-            .mul(
-              activity.unitPriceInBaseCurrencyWithCurrencyEffect ?? this.ZERO
-            )
-            .mul(getFactor(activity.type))
-        );
+        totalInvestmentWithCurrencyEffect =
+          totalInvestmentWithCurrencyEffect.plus(
+            investmentChangeWithCurrencyEffect
+          );
       }
 
-      totalUnits = totalUnits.plus(activity.quantity.mul(getFactor(activity.type)));
+      totalUnits = totalUnits.plus(
+        activity.quantity.mul(getFactor(activity.type))
+      );
 
       if (totalUnits.eq(0)) {
         totalInvestment = this.ZERO;
@@ -395,7 +411,22 @@ export class RoiTwrPortfolioCalculator extends PortfolioCalculator {
     };
   }
 
-  private getHoldingPerformanceWithInvestedCapital({
+  private getSmallerAmountOfSellTransactionEitherByMarketPriceOrByInitialInvestmentPrice(
+    activity: PortfolioCalculatorActivityItem,
+    totalUnits: Big,
+    totalInvestment: Big,
+    getUnitPrice: (activity: PortfolioCalculatorActivityItem) => Big
+  ): Big {
+    const priceByMarket = getUnitPrice(activity);
+    const priceByInitialInvestment = totalInvestment.div(totalUnits);
+    const smallerPrice = priceByMarket.lt(priceByInitialInvestment)
+      ? priceByMarket
+      : priceByInitialInvestment;
+
+    return activity.quantity.mul(smallerPrice).mul(getFactor(activity.type));
+  }
+
+  protected override getHoldingPerformanceWithInvestedCapital({
     holdingPerformance,
     investedCapital,
     investedCapitalValues,
@@ -424,7 +455,9 @@ export class RoiTwrPortfolioCalculator extends PortfolioCalculator {
       result.averageInvestmentValues[date] = value;
     }
 
-    for (const [date, value] of Object.entries(investedCapitalValuesWithCurrencyEffect)) {
+    for (const [date, value] of Object.entries(
+      investedCapitalValuesWithCurrencyEffect
+    )) {
       result.averageInvestmentValuesWithCurrencyEffect[date] = value;
     }
 
@@ -435,7 +468,8 @@ export class RoiTwrPortfolioCalculator extends PortfolioCalculator {
       investmentValuesWithCurrencyEffect;
 
     result.averageInvestment = investedCapital;
-    result.averageInvestmentWithCurrencyEffect = investedCapitalWithCurrencyEffect;
+    result.averageInvestmentWithCurrencyEffect =
+      investedCapitalWithCurrencyEffect;
     result.netPerformancePercentage = investedCapital.gt(0)
       ? result.netPerformance.div(investedCapital)
       : this.ZERO;

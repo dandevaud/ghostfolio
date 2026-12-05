@@ -1,4 +1,4 @@
-import { PortfolioCalculator } from '@ghostfolio/api/app/portfolio/calculator/portfolio-calculator';
+import { PortfolioCalculatorExtended } from '@ghostfolio/api/app/portfolio/calculator/portfolio-calculator-extended';
 import { userDummyData } from '@ghostfolio/api/app/portfolio/calculator/portfolio-calculator-test-utils';
 import { PortfolioCalculatorFactory } from '@ghostfolio/api/app/portfolio/calculator/portfolio-calculator.factory';
 import { CurrentRateService } from '@ghostfolio/api/app/portfolio/current-rate.service';
@@ -727,7 +727,7 @@ describe('PortfolioService', () => {
         .mockReturnValue({
           getHoldingBalancesByDate: jest.fn().mockReturnValue([]),
           getSnapshot: jest.fn().mockResolvedValue({ positions: [] })
-        } as unknown as PortfolioCalculator);
+        } as unknown as PortfolioCalculatorExtended);
     });
 
     it('keeps the cached path when the holding has included and excluded activities', async () => {
@@ -866,7 +866,7 @@ describe('PortfolioService', () => {
                 { date: '2025-01-01', investmentValueWithCurrencyEffect: 200 }
               ]
             })
-          } as unknown as PortfolioCalculator);
+          } as unknown as PortfolioCalculatorExtended);
 
         jest.spyOn(userService, 'user').mockResolvedValue({
           id: userDummyData.id,
@@ -912,7 +912,7 @@ describe('PortfolioService', () => {
             hasErrors: false,
             historicalData: [{ date: '2023-03-01' }]
           })
-        } as unknown as PortfolioCalculator);
+        } as unknown as PortfolioCalculatorExtended);
 
       jest.spyOn(userService, 'user').mockResolvedValue({
         id: userDummyData.id,
@@ -1233,7 +1233,7 @@ describe('PortfolioService', () => {
               errors: [],
               hasErrors: false
             })
-          } as unknown as PortfolioCalculator);
+          } as unknown as PortfolioCalculatorExtended);
       });
 
       it('should return the latest values of the portfolio snapshot without any performance when the portfolio snapshot ends before the date range', async () => {
@@ -1325,7 +1325,7 @@ describe('PortfolioService', () => {
         }),
         getStartDate: jest.fn().mockReturnValue(parseDate('2024-01-01')),
         getUnfilteredNetWorth: jest.fn().mockResolvedValue(new Big(3000))
-      } as unknown as PortfolioCalculator;
+      } as unknown as PortfolioCalculatorExtended;
     }
 
     beforeEach(() => {

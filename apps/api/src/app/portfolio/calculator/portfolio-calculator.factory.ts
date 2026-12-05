@@ -1,5 +1,6 @@
 import { CurrentRateService } from '@ghostfolio/api/app/portfolio/current-rate.service';
 import { LogPerformance } from '@ghostfolio/api/interceptors/performance-logging/performance-logging.interceptor';
+import { ActivitiesService } from '@ghostfolio/api/services/activities/activities.service';
 import { ConfigurationService } from '@ghostfolio/api/services/configuration/configuration.service';
 import { ExchangeRateDataService } from '@ghostfolio/api/services/exchange-rate-data/exchange-rate-data.service';
 import { PortfolioSnapshotService } from '@ghostfolio/api/services/queues/portfolio-snapshot/portfolio-snapshot.service';
@@ -14,9 +15,8 @@ import { PerformanceCalculationType } from '@ghostfolio/common/types/performance
 
 import { Injectable } from '@nestjs/common';
 
-import { ActivitiesService } from '@ghostfolio/api/services/activities/activities.service';
 import { MwrPortfolioCalculator } from './mwr/portfolio-calculator';
-import { PortfolioCalculator } from './portfolio-calculator';
+import { PortfolioCalculatorExtended } from './portfolio-calculator-extended';
 import { RoaiPortfolioCalculator } from './roai/portfolio-calculator';
 // import { RoaiPortfolioCalculator } from './roai/portfolio-calculator';
 import { RoiPortfolioCalculator } from './roi/portfolio-calculator';
@@ -53,7 +53,7 @@ export class PortfolioCalculatorFactory {
     usePortfolioSnapshotCache?: boolean;
     subscriptionType?: SubscriptionType;
     userId: string;
-  }): PortfolioCalculator {
+  }): PortfolioCalculatorExtended {
     switch (calculationType) {
       case PerformanceCalculationType.MWR:
         return new MwrPortfolioCalculator({

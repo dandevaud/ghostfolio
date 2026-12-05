@@ -1,3 +1,4 @@
+import { DateQuery } from '@ghostfolio/api/app/portfolio/interfaces/date-query.interface';
 import { ConfigurationService } from '@ghostfolio/api/services/configuration/configuration.service';
 import { getAssetProfileIdentifier } from '@ghostfolio/common/helper';
 import { AssetProfileIdentifier, Filter } from '@ghostfolio/common/interfaces';
@@ -7,8 +8,6 @@ import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import ms from 'ms';
 import { createHash, randomUUID } from 'node:crypto';
-
-import { DateQuery } from '@ghostfolio/api/app/portfolio/interfaces/date-query.interface';
 
 @Injectable()
 export class RedisCacheService {

@@ -1,4 +1,4 @@
-import { PortfolioCalculator } from '@ghostfolio/api/app/portfolio/calculator/portfolio-calculator';
+import { PortfolioCalculatorExtended } from '@ghostfolio/api/app/portfolio/calculator/portfolio-calculator-extended';
 import { getIntervalFromDateRange } from '@ghostfolio/common/calculation-helper';
 import { parseDate } from '@ghostfolio/common/helper';
 import {
@@ -55,7 +55,7 @@ export async function getPerformanceByDateRange({
   portfolioCalculator
 }: {
   dateRanges: DateRange[];
-  portfolioCalculator: PortfolioCalculator;
+  portfolioCalculator: PortfolioCalculatorExtended;
 }): Promise<{ [dateRange: string]: HistoricalDataItem }> {
   const performanceByDateRange: { [dateRange: string]: HistoricalDataItem } =
     {};

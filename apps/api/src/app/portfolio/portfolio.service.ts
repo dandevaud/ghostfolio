@@ -107,7 +107,7 @@ import {
 } from 'date-fns';
 import { groupBy, uniqBy } from 'lodash-es';
 
-import { PortfolioCalculator } from './calculator/portfolio-calculator';
+import { PortfolioCalculatorExtended } from './calculator/portfolio-calculator-extended';
 import { PortfolioCalculatorFactory } from './calculator/portfolio-calculator.factory';
 import { CurrentRateService } from './current-rate.service';
 import { RulesService } from './rules.service';
@@ -2061,7 +2061,7 @@ export class PortfolioService {
     balanceInBaseCurrency: number;
     emergencyFundHoldingsValueInBaseCurrency: number;
     filteredValueInBaseCurrency: Big;
-    portfolioCalculator: PortfolioCalculator;
+    portfolioCalculator: PortfolioCalculatorExtended;
     userCurrency: string;
     userId: string;
   }): Promise<PortfolioSummary> {

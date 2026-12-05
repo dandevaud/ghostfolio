@@ -31,6 +31,7 @@
     "format:write": "nx format:write",
     "help": "nx help",
     "lint": "nx run-many --target=lint --all",
+    "migrate:portfolio-calculator-extended": "node ./migrate-portfolio-calculator-extended.mjs",
     "ng": "nx",
     "nx": "nx",
     "postinstall": "prisma generate",
@@ -221,7 +222,7 @@
     "storybook": "10.5.7",
     "ts-jest": "29.4.12",
     "ts-node": "10.9.2",
-    "tslib": "2.8.1",
+    "tslib": "^2.8.1",
     "typescript": "6.0.3",
     "typescript-eslint": "8.67.0",
     "webpack": "5.105.2",
@@ -229,5 +230,15 @@
   },
   "engines": {
     "node": ">=22.23.5"
+  },
+  "allowScripts": {
+    "@parcel/watcher@2.5.6": true,
+    "@prisma/engines@7.10.0": true,
+    "esbuild@0.28.2": true,
+    "lmdb@3.5.6": true,
+    "msgpackr-extract@3.0.3": true,
+    "nx@23.3.1": true,
+    "prisma@7.10.0": true,
+    "unrs-resolver@1.12.2": true
   }
 }

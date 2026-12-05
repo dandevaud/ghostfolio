@@ -752,8 +752,8 @@ export class GfAssetProfileDialogComponent implements OnInit {
         this.assetProfileForm.controls.assetSubClass.value ?? undefined,
       comment: getStringOrNull(this.assetProfileForm.controls.comment.value),
       tags: (this.assetProfileForm.get('tags')?.value ?? []) as Tag[],
-      tagsDisconnected:
-        (this.assetProfileForm.get('tagsDisconnected')?.value ?? []) as Tag[],
+      tagsDisconnected: (this.assetProfileForm.get('tagsDisconnected')?.value ??
+        []) as Tag[],
       currency: this.assetProfileForm.controls.currency.value ?? undefined,
       dataGatheringFrequency:
         this.assetProfileForm.controls.dataGatheringFrequency.value ??

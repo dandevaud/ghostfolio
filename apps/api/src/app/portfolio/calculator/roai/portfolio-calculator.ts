@@ -1,11 +1,12 @@
-import { PortfolioCalculator } from '@ghostfolio/api/app/portfolio/calculator/portfolio-calculator';
+import { PortfolioCalculatorExtended } from '@ghostfolio/api/app/portfolio/calculator/portfolio-calculator-extended';
 import { AccumulatedValues } from '@ghostfolio/api/app/portfolio/interfaces/accumulated-values.interface';
 import { AverageInvestmentItem } from '@ghostfolio/api/app/portfolio/interfaces/average-investment-item.interface';
 import { HoldingPerformance } from '@ghostfolio/api/app/portfolio/interfaces/holding-performance.interface';
 import { PortfolioCalculatorHolding } from '@ghostfolio/api/app/portfolio/interfaces/portfolio-calculator-holding.interface';
 import { WeightedInvestment } from '@ghostfolio/api/app/portfolio/interfaces/weighted-investment.interface';
 import { PerformancePercentages } from '@ghostfolio/api/app/portfolio/types/performance-percentages.type';
-import { getSum, parseDate } from '@ghostfolio/common/helper';
+import { getFactor } from '@ghostfolio/api/helper/portfolio.helper';
+import { DATE_FORMAT, getSum, parseDate } from '@ghostfolio/common/helper';
 import {
   AssetProfileIdentifier,
   HistoricalDataItem
@@ -15,10 +16,14 @@ import { DateRange } from '@ghostfolio/common/types';
 import { PerformanceCalculationType } from '@ghostfolio/common/types/performance-calculation-type.type';
 
 import { Big } from 'big.js';
-import { differenceInDays } from 'date-fns';
+import { differenceInDays, format } from 'date-fns';
 import { mapValues, sortedIndex } from 'lodash-es';
 
-export class RoaiPortfolioCalculator extends PortfolioCalculator {
+import { HoldingValuationItem } from '../../interfaces/holding-valuation-item.interface';
+import { HoldingValuation } from '../../interfaces/holding-valuation.interface';
+import { PortfolioCalculatorActivityItem } from '../../interfaces/portfolio-calculator-activity-item.interface';
+
+export class RoaiPortfolioCalculator extends PortfolioCalculatorExtended {
   protected calculateOverallPerformance({
     positions
   }: {
@@ -48,6 +53,395 @@ export class RoaiPortfolioCalculator extends PortfolioCalculator {
         )
       )
     });
+  }
+
+  protected override getHoldingValuation({
+    activities,
+    exchangeRates,
+    unitPriceAtStartDate
+  }: {
+    activities: PortfolioCalculatorActivityItem[];
+    exchangeRates: { [dateString: string]: number };
+    unitPriceAtStartDate: Big | undefined;
+  }): HoldingValuation {
+    const currentExchangeRate = exchangeRates[format(new Date(), DATE_FORMAT)];
+    const currentValues: { [date: string]: Big } = {};
+    const currentValuesWithCurrencyEffect: { [date: string]: Big } = {};
+    const dividendValuesWithCurrencyEffect: { [date: string]: Big } = {};
+    let dividends = new Big(0);
+    let dividendsAtStartDateWithCurrencyEffect = new Big(0);
+    let dividendsWithCurrencyEffect = new Big(0);
+    let fees = new Big(0);
+    let feesAtStartDate = new Big(0);
+    let feesAtStartDateWithCurrencyEffect = new Big(0);
+    let feesWithCurrencyEffect = new Big(0);
+    let grossPerformance = new Big(0);
+    let grossPerformanceWithCurrencyEffect = new Big(0);
+    let grossPerformanceAtStartDate = new Big(0);
+    let grossPerformanceAtStartDateWithCurrencyEffect = new Big(0);
+    let grossPerformanceFromSells = new Big(0);
+    let grossPerformanceFromSellsWithCurrencyEffect = new Big(0);
+    let initialValue: Big;
+    const investmentValuesAccumulated: { [date: string]: Big } = {};
+
+    const investmentValuesAccumulatedWithCurrencyEffect: {
+      [date: string]: Big;
+    } = {};
+
+    const investmentValuesWithCurrencyEffect: { [date: string]: Big } = {};
+    const items: HoldingValuationItem[] = [];
+    let lastAveragePrice = new Big(0);
+    let lastAveragePriceWithCurrencyEffect = new Big(0);
+    const netPerformanceValues: { [date: string]: Big } = {};
+    const netPerformanceValuesWithCurrencyEffect: { [date: string]: Big } = {};
+    let totalInvestment = new Big(0);
+    let totalInvestmentFromBuyTransactions = new Big(0);
+    let totalInvestmentFromBuyTransactionsWithCurrencyEffect = new Big(0);
+    let totalInvestmentWithCurrencyEffect = new Big(0);
+    let totalQuantity = new Big(0);
+    let totalQuantityFromBuyTransactions = new Big(0);
+
+    const indexOfStartActivity = activities.findIndex(({ itemType }) => {
+      return itemType === 'start';
+    });
+
+    const indexOfEndActivity = activities.findIndex(({ itemType }) => {
+      return itemType === 'end';
+    });
+
+    for (let i = 0; i < activities.length; i += 1) {
+      const activity = activities[i];
+
+      if (PortfolioCalculatorExtended.ENABLE_LOGGING) {
+        console.log();
+        console.log();
+        console.log(
+          i + 1,
+          activity.date,
+          activity.type,
+          activity.itemType ? `(${activity.itemType})` : ''
+        );
+      }
+
+      const exchangeRateAtActivityDate = exchangeRates[activity.date];
+
+      if (activity.itemType === 'start') {
+        // Take the unit price of the activity as the market price if there are no
+        // activities of this symbol before the start date
+        activity.unitPrice =
+          indexOfStartActivity === 0
+            ? activities[i + 1]?.unitPrice
+            : unitPriceAtStartDate;
+      }
+
+      if (activity.fee) {
+        activity.feeInBaseCurrency = activity.fee.mul(currentExchangeRate ?? 1);
+        activity.feeInBaseCurrencyWithCurrencyEffect = activity.fee.mul(
+          exchangeRateAtActivityDate ?? 1
+        );
+      }
+
+      const unitPrice = ['BUY', 'SELL'].includes(activity.type)
+        ? activity.unitPrice
+        : activity.unitPriceFromMarketData;
+
+      if (unitPrice) {
+        activity.unitPriceInBaseCurrency = unitPrice.mul(
+          currentExchangeRate ?? 1
+        );
+
+        activity.unitPriceInBaseCurrencyWithCurrencyEffect = unitPrice.mul(
+          exchangeRateAtActivityDate ?? 1
+        );
+      }
+
+      const marketPriceInBaseCurrency =
+        activity.unitPriceFromMarketData?.mul(currentExchangeRate ?? 1) ??
+        new Big(0);
+      const marketPriceInBaseCurrencyWithCurrencyEffect =
+        activity.unitPriceFromMarketData?.mul(
+          exchangeRateAtActivityDate ?? 1
+        ) ?? new Big(0);
+
+      const valueOfInvestmentBeforeTransaction = totalQuantity.mul(
+        marketPriceInBaseCurrency
+      );
+
+      const valueOfInvestmentBeforeTransactionWithCurrencyEffect =
+        totalQuantity.mul(marketPriceInBaseCurrencyWithCurrencyEffect);
+
+      let transactionInvestment = new Big(0);
+      let transactionInvestmentWithCurrencyEffect = new Big(0);
+
+      if (activity.type === 'BUY') {
+        transactionInvestment = activity.quantity
+          .mul(activity.unitPriceInBaseCurrency)
+          .mul(getFactor(activity.type));
+
+        transactionInvestmentWithCurrencyEffect = activity.quantity
+          .mul(activity.unitPriceInBaseCurrencyWithCurrencyEffect)
+          .mul(getFactor(activity.type));
+
+        totalQuantityFromBuyTransactions =
+          totalQuantityFromBuyTransactions.plus(activity.quantity);
+
+        totalInvestmentFromBuyTransactions =
+          totalInvestmentFromBuyTransactions.plus(transactionInvestment);
+
+        totalInvestmentFromBuyTransactionsWithCurrencyEffect =
+          totalInvestmentFromBuyTransactionsWithCurrencyEffect.plus(
+            transactionInvestmentWithCurrencyEffect
+          );
+      } else if (activity.type === 'SELL') {
+        if (totalQuantity.gt(0)) {
+          const remainingQuantity = totalQuantity.minus(activity.quantity);
+
+          transactionInvestment = totalInvestment
+            .mul(remainingQuantity)
+            .div(totalQuantity)
+            .minus(totalInvestment);
+
+          transactionInvestmentWithCurrencyEffect =
+            totalInvestmentWithCurrencyEffect
+              .mul(remainingQuantity)
+              .div(totalQuantity)
+              .minus(totalInvestmentWithCurrencyEffect);
+        }
+      }
+
+      if (PortfolioCalculatorExtended.ENABLE_LOGGING) {
+        console.log('activity.quantity', activity.quantity.toNumber());
+        console.log('transactionInvestment', transactionInvestment.toNumber());
+
+        console.log(
+          'transactionInvestmentWithCurrencyEffect',
+          transactionInvestmentWithCurrencyEffect.toNumber()
+        );
+      }
+
+      const totalInvestmentBeforeTransaction = totalInvestment;
+
+      const totalInvestmentBeforeTransactionWithCurrencyEffect =
+        totalInvestmentWithCurrencyEffect;
+
+      totalInvestment = totalInvestment.plus(transactionInvestment);
+
+      totalInvestmentWithCurrencyEffect =
+        totalInvestmentWithCurrencyEffect.plus(
+          transactionInvestmentWithCurrencyEffect
+        );
+
+      if (i >= indexOfStartActivity && !initialValue) {
+        if (
+          i === indexOfStartActivity &&
+          !valueOfInvestmentBeforeTransaction.eq(0)
+        ) {
+          initialValue = valueOfInvestmentBeforeTransaction;
+        } else if (transactionInvestment.gt(0)) {
+          initialValue = transactionInvestment;
+        }
+      }
+
+      fees = fees.plus(activity.feeInBaseCurrency ?? 0);
+
+      feesWithCurrencyEffect = feesWithCurrencyEffect.plus(
+        activity.feeInBaseCurrencyWithCurrencyEffect ?? 0
+      );
+
+      totalQuantity = totalQuantity.plus(
+        activity.quantity.mul(getFactor(activity.type))
+      );
+
+      const valueOfInvestment = totalQuantity.mul(marketPriceInBaseCurrency);
+
+      const valueOfInvestmentWithCurrencyEffect = totalQuantity.mul(
+        marketPriceInBaseCurrencyWithCurrencyEffect
+      );
+
+      const grossPerformanceFromSell =
+        activity.type === 'SELL'
+          ? activity.unitPriceInBaseCurrency
+              .minus(lastAveragePrice)
+              .mul(activity.quantity)
+          : new Big(0);
+
+      const grossPerformanceFromSellWithCurrencyEffect =
+        activity.type === 'SELL'
+          ? activity.unitPriceInBaseCurrencyWithCurrencyEffect
+              .minus(lastAveragePriceWithCurrencyEffect)
+              .mul(activity.quantity)
+          : new Big(0);
+
+      grossPerformanceFromSells = grossPerformanceFromSells.plus(
+        grossPerformanceFromSell
+      );
+
+      grossPerformanceFromSellsWithCurrencyEffect =
+        grossPerformanceFromSellsWithCurrencyEffect.plus(
+          grossPerformanceFromSellWithCurrencyEffect
+        );
+
+      lastAveragePrice = totalQuantityFromBuyTransactions.eq(0)
+        ? new Big(0)
+        : totalInvestmentFromBuyTransactions.div(
+            totalQuantityFromBuyTransactions
+          );
+
+      lastAveragePriceWithCurrencyEffect = totalQuantityFromBuyTransactions.eq(
+        0
+      )
+        ? new Big(0)
+        : totalInvestmentFromBuyTransactionsWithCurrencyEffect.div(
+            totalQuantityFromBuyTransactions
+          );
+
+      if (totalQuantity.eq(0)) {
+        // Reset tracking variables when position is fully closed
+        totalInvestmentFromBuyTransactions = new Big(0);
+        totalInvestmentFromBuyTransactionsWithCurrencyEffect = new Big(0);
+        totalQuantityFromBuyTransactions = new Big(0);
+      }
+
+      if (PortfolioCalculatorExtended.ENABLE_LOGGING) {
+        console.log(
+          'grossPerformanceFromSells',
+          grossPerformanceFromSells.toNumber()
+        );
+        console.log(
+          'grossPerformanceFromSellWithCurrencyEffect',
+          grossPerformanceFromSellWithCurrencyEffect.toNumber()
+        );
+      }
+
+      if (activity.type === 'DIVIDEND') {
+        const dividend = activity.quantity.mul(activity.unitPrice);
+
+        dividends = dividends.plus(dividend.mul(currentExchangeRate ?? 1));
+
+        dividendsWithCurrencyEffect = dividendsWithCurrencyEffect.plus(
+          dividend.mul(exchangeRateAtActivityDate ?? 1)
+        );
+      }
+
+      const newGrossPerformance = valueOfInvestment
+        .minus(totalInvestment)
+        .plus(grossPerformanceFromSells)
+        .plus(dividends);
+
+      const newGrossPerformanceWithCurrencyEffect =
+        valueOfInvestmentWithCurrencyEffect
+          .minus(totalInvestmentWithCurrencyEffect)
+          .plus(grossPerformanceFromSellsWithCurrencyEffect)
+          .plus(dividendsWithCurrencyEffect);
+
+      grossPerformance = newGrossPerformance;
+
+      grossPerformanceWithCurrencyEffect =
+        newGrossPerformanceWithCurrencyEffect;
+
+      if (activity.itemType === 'start') {
+        dividendsAtStartDateWithCurrencyEffect = dividendsWithCurrencyEffect;
+        feesAtStartDate = fees;
+        feesAtStartDateWithCurrencyEffect = feesWithCurrencyEffect;
+        grossPerformanceAtStartDate = grossPerformance;
+
+        grossPerformanceAtStartDateWithCurrencyEffect =
+          grossPerformanceWithCurrencyEffect;
+      }
+
+      if (i > indexOfStartActivity) {
+        currentValues[activity.date] = valueOfInvestment;
+
+        currentValuesWithCurrencyEffect[activity.date] =
+          valueOfInvestmentWithCurrencyEffect;
+
+        dividendValuesWithCurrencyEffect[activity.date] =
+          dividendsWithCurrencyEffect.minus(
+            dividendsAtStartDateWithCurrencyEffect
+          );
+
+        netPerformanceValues[activity.date] = grossPerformance
+          .minus(grossPerformanceAtStartDate)
+          .minus(fees.minus(feesAtStartDate));
+
+        netPerformanceValuesWithCurrencyEffect[activity.date] =
+          grossPerformanceWithCurrencyEffect
+            .minus(grossPerformanceAtStartDateWithCurrencyEffect)
+            .minus(
+              feesWithCurrencyEffect.minus(feesAtStartDateWithCurrencyEffect)
+            );
+
+        investmentValuesAccumulated[activity.date] = totalInvestment;
+
+        investmentValuesAccumulatedWithCurrencyEffect[activity.date] =
+          totalInvestmentWithCurrencyEffect;
+
+        investmentValuesWithCurrencyEffect[activity.date] = (
+          investmentValuesWithCurrencyEffect[activity.date] ?? new Big(0)
+        ).add(transactionInvestmentWithCurrencyEffect);
+      }
+
+      if (PortfolioCalculatorExtended.ENABLE_LOGGING) {
+        console.log('totalInvestment', totalInvestment.toNumber());
+
+        console.log(
+          'totalInvestmentWithCurrencyEffect',
+          totalInvestmentWithCurrencyEffect.toNumber()
+        );
+
+        console.log(
+          'totalGrossPerformance',
+          grossPerformance.minus(grossPerformanceAtStartDate).toNumber()
+        );
+
+        console.log(
+          'totalGrossPerformanceWithCurrencyEffect',
+          grossPerformanceWithCurrencyEffect
+            .minus(grossPerformanceAtStartDateWithCurrencyEffect)
+            .toNumber()
+        );
+      }
+
+      items.push({
+        fees,
+        feesWithCurrencyEffect,
+        grossPerformance,
+        grossPerformanceWithCurrencyEffect,
+        transactionInvestment,
+        transactionInvestmentWithCurrencyEffect,
+        date: activity.date,
+        investment: totalInvestment,
+        investmentBeforeTransaction: totalInvestmentBeforeTransaction,
+        investmentBeforeTransactionWithCurrencyEffect:
+          totalInvestmentBeforeTransactionWithCurrencyEffect,
+        investmentWithCurrencyEffect: totalInvestmentWithCurrencyEffect,
+        itemType: activity.itemType,
+        quantity: totalQuantity,
+        type: activity.type,
+        value: valueOfInvestment,
+        valueBeforeTransaction: valueOfInvestmentBeforeTransaction,
+        valueBeforeTransactionWithCurrencyEffect:
+          valueOfInvestmentBeforeTransactionWithCurrencyEffect,
+        valueWithCurrencyEffect: valueOfInvestmentWithCurrencyEffect
+      });
+
+      if (i === indexOfEndActivity) {
+        break;
+      }
+    }
+
+    return {
+      currentValues,
+      currentValuesWithCurrencyEffect,
+      dividendValuesWithCurrencyEffect,
+      initialValue,
+      investmentValuesAccumulated,
+      investmentValuesAccumulatedWithCurrencyEffect,
+      investmentValuesWithCurrencyEffect,
+      items,
+      netPerformanceValues,
+      netPerformanceValuesWithCurrencyEffect
+    };
   }
 
   protected calculatePerformancePercentages({
@@ -343,7 +737,7 @@ export class RoaiPortfolioCalculator extends PortfolioCalculator {
           averageInvestmentBetweenStartAndEndDateWithCurrencyEffect
       });
 
-    if (PortfolioCalculator.ENABLE_LOGGING) {
+    if (PortfolioCalculatorExtended.ENABLE_LOGGING) {
       const { activities, unitPriceAtEndDate } = valuation;
 
       const {
@@ -489,36 +883,5 @@ export class RoaiPortfolioCalculator extends PortfolioCalculator {
     }
 
     return weightedInvestments;
-  }
-
-  private getHoldingPerformanceWithInvestedCapital({
-    holdingPerformance,
-    investedCapital,
-    investedCapitalValues,
-    investedCapitalValuesWithCurrencyEffect,
-    investedCapitalWithCurrencyEffect
-  }: {
-    daysInMarket: number;
-    holdingPerformance: HoldingPerformance;
-    investedCapital: Big;
-    investedCapitalByDateRange: { [key: DateRange]: Big };
-    investedCapitalValues: { [date: string]: Big };
-    investedCapitalValuesWithCurrencyEffect: { [date: string]: Big };
-    investedCapitalWithCurrencyEffect: Big;
-  }): HoldingPerformance {
-    const result = { ...holdingPerformance };
-
-    for (const [date, value] of Object.entries(investedCapitalValues)) {
-      result.averageInvestmentValues[date] = value;
-    }
-
-    for (const [date, value] of Object.entries(investedCapitalValuesWithCurrencyEffect)) {
-      result.averageInvestmentValuesWithCurrencyEffect[date] = value;
-    }
-
-    result.averageInvestment = investedCapital;
-    result.averageInvestmentWithCurrencyEffect = investedCapitalWithCurrencyEffect;
-
-    return result;
   }
 }
