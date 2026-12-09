@@ -1290,15 +1290,15 @@ export class PortfolioService {
     let groupedNetPerformanceInPercentageWithCurrencyEffect =
       netPerformanceInPercentageWithCurrencyEffect;
     let groupedNetPerformanceWithCurrencyEffect =
-      netPerformanceWithCurrencyEffect ?? chart.at(-1)?.netPerformanceWithCurrencyEffect;
+      netPerformanceWithCurrencyEffect ??
+      chart.at(-1)?.netPerformanceWithCurrencyEffect;
 
     if (groupBy === 'year' && chart.length > 0) {
       const overallStart = range.start;
       const overallEnd = range.end;
       const chartStart = parseDate(chart[0].date);
-      const firstYear = (overallStart > chartStart
-        ? overallStart
-        : chartStart
+      const firstYear = (
+        overallStart > chartStart ? overallStart : chartStart
       ).getUTCFullYear();
       const lastYear = overallEnd.getUTCFullYear();
       const yearCharts: any[] = [];
@@ -1306,7 +1306,9 @@ export class PortfolioService {
       for (let year = firstYear; year <= lastYear; year++) {
         const yearEnd = endOfDay(parseDate(`${year}-12-31`));
         const start =
-          year === firstYear ? overallStart : endOfDay(parseDate(`${year - 1}-12-31`));
+          year === firstYear
+            ? overallStart
+            : endOfDay(parseDate(`${year - 1}-12-31`));
         const end = year === lastYear ? overallEnd : yearEnd;
 
         const yearPerformance = await portfolioCalculator.getPerformance({
