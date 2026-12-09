@@ -422,15 +422,17 @@ export abstract class PortfolioCalculatorExtended extends PortfolioCalculator {
         cashAssetProfileIdentifiers.add(assetProfileIdentifier);
 
         totalCashInBaseCurrency =
-          totalCashInBaseCurrency.plus(valueInBaseCurrency);
+          totalCashInBaseCurrency?.plus(valueInBaseCurrency) ?? this.ZERO;
       }
 
-      totalInterestWithCurrencyEffect = totalInterestWithCurrencyEffect.plus(
-        totalInterestInBaseCurrency
-      );
+      totalInterestWithCurrencyEffect =
+        totalInterestWithCurrencyEffect?.plus(totalInterestInBaseCurrency) ??
+        this.ZERO;
 
-      totalLiabilitiesWithCurrencyEffect =
-        totalLiabilitiesWithCurrencyEffect.plus(totalLiabilitiesInBaseCurrency);
+      totalLiabilitiesWithCurrencyEffect = totalLiabilitiesWithCurrencyEffect =
+        totalLiabilitiesWithCurrencyEffect?.plus(
+          totalLiabilitiesInBaseCurrency
+        ) ?? this.ZERO;
 
       if (
         (hasErrors ||

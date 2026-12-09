@@ -89,7 +89,8 @@ describe('PortfolioCalculator (ROI)', () => {
       currentRateService,
       exchangeRateDataService,
       portfolioSnapshotService,
-      redisCacheService
+      redisCacheService,
+      null as any
     );
   });
 

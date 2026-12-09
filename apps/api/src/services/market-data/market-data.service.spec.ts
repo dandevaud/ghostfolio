@@ -23,7 +23,10 @@ describe('MarketDataService', () => {
       }
     };
 
-    marketDataService = new MarketDataService(prismaService as any);
+    marketDataService = new MarketDataService(
+      prismaService as any,
+      null as any
+    );
   });
 
   describe('updateMany', () => {

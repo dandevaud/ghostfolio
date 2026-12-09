@@ -1201,11 +1201,13 @@ export class PortfolioService {
   public async getPerformance({
     dateRange = DEFAULT_DATE_RANGE,
     filters,
+    groupBy,
     user: userFromCaller,
     userId
   }: {
     dateRange?: DateRange;
     filters?: Filter[];
+    groupBy?: GroupBy;
     user?: UserWithSettings;
     userId: string;
     withExcludedAccounts?: boolean;
@@ -1282,28 +1284,84 @@ export class PortfolioService {
       valueWithCurrencyEffect
     } = await portfolioCalculator.getPerformance(range);
 
+    let groupedChart = chart;
+    let groupedNetPerformance = netPerformance ?? chart.at(-1)?.netPerformance;
+    let groupedNetPerformanceInPercentage = netPerformanceInPercentage;
+    let groupedNetPerformanceInPercentageWithCurrencyEffect =
+      netPerformanceInPercentageWithCurrencyEffect;
+    let groupedNetPerformanceWithCurrencyEffect =
+      netPerformanceWithCurrencyEffect ?? chart.at(-1)?.netPerformanceWithCurrencyEffect;
+
+    if (groupBy === 'year' && chart.length > 0) {
+      const overallStart = range.start;
+      const overallEnd = range.end;
+      const chartStart = parseDate(chart[0].date);
+      const firstYear = (overallStart > chartStart
+        ? overallStart
+        : chartStart
+      ).getUTCFullYear();
+      const lastYear = overallEnd.getUTCFullYear();
+      const yearCharts: any[] = [];
+
+      for (let year = firstYear; year <= lastYear; year++) {
+        const yearEnd = endOfDay(parseDate(`${year}-12-31`));
+        const start =
+          year === firstYear ? overallStart : endOfDay(parseDate(`${year - 1}-12-31`));
+        const end = year === lastYear ? overallEnd : yearEnd;
+
+        const yearPerformance = await portfolioCalculator.getPerformance({
+          end,
+          start
+        });
+
+        if (!yearPerformance?.chart?.length) {
+          continue;
+        }
+
+        const lastYearChartItem = yearPerformance.chart.at(-1);
+
+        yearCharts.push({
+          date: `${year}-01-01`,
+          investmentValueWithCurrencyEffect:
+            lastYearChartItem.investmentValueWithCurrencyEffect ?? 0,
+          netPerformance: lastYearChartItem.netPerformance ?? 0
+        });
+      }
+
+      groupedChart = yearCharts as any;
+      groupedNetPerformance = yearCharts.reduce((sum, item) => {
+        return sum + (item.netPerformance ?? 0);
+      }, 0);
+      groupedNetPerformanceWithCurrencyEffect =
+        netPerformanceWithCurrencyEffect ?? groupedNetPerformance;
+      groupedNetPerformanceInPercentage = netPerformanceInPercentage ?? 0;
+      groupedNetPerformanceInPercentageWithCurrencyEffect =
+        netPerformanceInPercentageWithCurrencyEffect ?? 0;
+    }
+
     const lastChartItem = chart.at(-1) ?? {
       dividendInBaseCurrency: 0,
       dividendInPercentageWithCurrencyEffect: 0
     };
 
     return {
-      chart,
+      chart: groupedChart as any,
       hasErrors: false,
       dateOfFirstActivity: parseDate(chart[0]?.date),
       performance: {
         dividendInBaseCurrency: lastChartItem.dividendInBaseCurrency,
-        netPerformance,
-        netPerformanceWithCurrencyEffect,
+        netPerformance: groupedNetPerformance,
+        netPerformanceWithCurrencyEffect:
+          groupedNetPerformanceWithCurrencyEffect,
         totalInvestment,
         totalInvestmentValueWithCurrencyEffect,
         currentNetWorth: netWorth,
         currentValueInBaseCurrency: valueWithCurrencyEffect,
         dividendPercentageWithCurrencyEffect:
           lastChartItem.dividendInPercentageWithCurrencyEffect,
-        netPerformancePercentage: netPerformanceInPercentage,
+        netPerformancePercentage: groupedNetPerformanceInPercentage,
         netPerformancePercentageWithCurrencyEffect:
-          netPerformanceInPercentageWithCurrencyEffect
+          groupedNetPerformanceInPercentageWithCurrencyEffect
       }
     };
   }

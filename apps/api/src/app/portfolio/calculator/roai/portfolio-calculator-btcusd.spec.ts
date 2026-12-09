@@ -1,4 +1,3 @@
-import { ActivitiesService } from '@ghostfolio/api/app/activities/activities.service';
 import {
   loadActivitiesFromExportFile,
   userDummyData
@@ -6,6 +5,7 @@ import {
 import { PortfolioCalculatorFactory } from '@ghostfolio/api/app/portfolio/calculator/portfolio-calculator.factory';
 import { CurrentRateService } from '@ghostfolio/api/app/portfolio/current-rate.service';
 import { CurrentRateServiceMock } from '@ghostfolio/api/app/portfolio/current-rate.service.mock';
+import { ActivitiesService } from '@ghostfolio/api/services/activities/activities.service';
 import { ConfigurationService } from '@ghostfolio/api/services/configuration/configuration.service';
 import { ExchangeRateDataService } from '@ghostfolio/api/services/exchange-rate-data/exchange-rate-data.service';
 import { ExchangeRateDataServiceMock } from '@ghostfolio/api/services/exchange-rate-data/exchange-rate-data.service.mock';
@@ -158,9 +158,7 @@ describe('PortfolioCalculator', () => {
         totalInvestment: 0,
         totalInvestmentValueWithCurrencyEffect: 0,
         value: 0,
-        valueWithCurrencyEffect: 0,
-        timeWeightedPerformanceInPercentage: 0,
-        timeWeightedPerformanceInPercentageWithCurrencyEffect: 0
+        valueWithCurrencyEffect: 0
       });
 
       /**
@@ -180,9 +178,7 @@ describe('PortfolioCalculator', () => {
         totalInvestment: 44558.42,
         totalInvestmentValueWithCurrencyEffect: 44558.42,
         value: 50098.3, // 1 * 50098.3 = 50098.3
-        valueWithCurrencyEffect: 50098.3,
-        timeWeightedPerformanceInPercentage: 0,
-        timeWeightedPerformanceInPercentageWithCurrencyEffect: 0
+        valueWithCurrencyEffect: 50098.3
       });
 
       expect(
@@ -203,10 +199,7 @@ describe('PortfolioCalculator', () => {
         totalInvestment: 44558.42,
         totalInvestmentValueWithCurrencyEffect: 44558.42,
         value: 43099.7,
-        valueWithCurrencyEffect: 43099.7,
-        timeWeightedPerformanceInPercentage: -0.13969735500006986,
-        timeWeightedPerformanceInPercentageWithCurrencyEffect:
-          -0.13969735500006986
+        valueWithCurrencyEffect: 43099.7
       });
 
       expect(portfolioSnapshot).toMatchObject({

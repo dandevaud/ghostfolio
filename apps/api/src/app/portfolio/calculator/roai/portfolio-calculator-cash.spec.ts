@@ -337,9 +337,7 @@ describe('PortfolioCalculator', () => {
         totalInvestment: 1820,
         totalInvestmentValueWithCurrencyEffect: 1750,
         value: 1820,
-        valueWithCurrencyEffect: 1820,
-        timeWeightedPerformanceInPercentage: 0,
-        timeWeightedPerformanceInPercentageWithCurrencyEffect: 0.07058823529411765
+        valueWithCurrencyEffect: 1820
       });
     });
 
@@ -481,9 +479,7 @@ describe('PortfolioCalculator', () => {
         totalInvestment: 0,
         totalInvestmentValueWithCurrencyEffect: 0,
         value: 0,
-        valueWithCurrencyEffect: 0,
-        timeWeightedPerformanceInPercentage: 0,
-        timeWeightedPerformanceInPercentageWithCurrencyEffect: 0
+        valueWithCurrencyEffect: 0
       });
     });
 
@@ -628,9 +624,7 @@ describe('PortfolioCalculator', () => {
         totalInvestment: 200,
         totalInvestmentValueWithCurrencyEffect: 200,
         value: 200,
-        valueWithCurrencyEffect: 200,
-        timeWeightedPerformanceInPercentage: 0,
-        timeWeightedPerformanceInPercentageWithCurrencyEffect: 0
+        valueWithCurrencyEffect: 200
       });
     });
   });

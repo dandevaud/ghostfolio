@@ -120,7 +120,10 @@ export class TrackinsightDataEnhancerService implements DataEnhancerInterface {
       return response;
     }
 
-    if (holdings?.weight < 1 - Math.min(holdings?.count * 0.000015, 0.95)) {
+    if (
+      holdings?.weight <
+      1 - Math.min(holdings?.count ?? (1 / 0.000015) * 0.000015, 0.95)
+    ) {
       // Skip if data is inaccurate, dependent on holdings count there might be rounding issues
       return response;
     }

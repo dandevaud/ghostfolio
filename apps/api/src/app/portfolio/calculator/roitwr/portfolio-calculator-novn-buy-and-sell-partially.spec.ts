@@ -195,8 +195,6 @@ describe('PortfolioCalculator', () => {
             quantity: new Big('1'),
             symbol: 'NOVN.SW',
             tags: [],
-            timeWeightedInvestment: new Big('151.6'),
-            timeWeightedInvestmentWithCurrencyEffect: new Big('151.6'),
             valueInBaseCurrency: new Big('87.8')
           }
         ],

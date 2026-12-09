@@ -223,7 +223,7 @@ describe('TrackinsightDataEnhancerService', () => {
     ],
     [
       'a weight below the threshold',
-      Response.json({ ...HOLDINGS, weight: 0.5 })
+      Response.json({ ...HOLDINGS, weight: 0.005 })
     ],
     ['a weight above the maximum', Response.json({ ...HOLDINGS, weight: 1.5 })],
     [

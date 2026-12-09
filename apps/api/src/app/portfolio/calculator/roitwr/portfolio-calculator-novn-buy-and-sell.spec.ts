@@ -169,6 +169,8 @@ describe('PortfolioCalculator', () => {
       expect(portfolioSnapshot.historicalData[0]).toEqual({
         date: '2022-03-06',
         investmentValueWithCurrencyEffect: 0,
+        dividendInBaseCurrency: 0,
+        dividendInPercentageWithCurrencyEffect: 0,
         netPerformance: 0,
         netPerformanceInPercentage: 0,
         netPerformanceInPercentageWithCurrencyEffect: 0,
@@ -186,6 +188,8 @@ describe('PortfolioCalculator', () => {
       expect(portfolioSnapshot.historicalData[1]).toEqual({
         date: '2022-03-07',
         investmentValueWithCurrencyEffect: 151.6,
+        dividendInBaseCurrency: 0,
+        dividendInPercentageWithCurrencyEffect: 0,
         netPerformance: 0,
         netPerformanceInPercentage: 0,
         netPerformanceInPercentageWithCurrencyEffect: 0,
@@ -207,6 +211,8 @@ describe('PortfolioCalculator', () => {
       ).toEqual({
         date: '2022-04-11',
         investmentValueWithCurrencyEffect: 0,
+        dividendInPercentageWithCurrencyEffect: 0,
+        dividendInBaseCurrency: 0,
         netPerformance: 19.86,
         netPerformanceInPercentage: 0.13100263852242744,
         netPerformanceInPercentageWithCurrencyEffect: 0.13100263852242744,
