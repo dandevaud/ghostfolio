@@ -1310,21 +1310,125 @@ describe('PortfolioService', () => {
       } as unknown as Activity;
     }
 
+    async function getValueOfExcludedActivitiesInBaseCurrency() {
+      const { activities } =
+        await activitiesService.getActivitiesForPortfolioCalculator({
+          userCurrency: 'CHF',
+          userId: userDummyData.id,
+          withExcludedAccountsAndActivities: true
+        });
+
+      const excludedActivities = activities.filter((activity) => {
+        return activity.account?.tags?.some(
+          ({ id }) => id === TAG_ID_EXCLUDE_FROM_ANALYSIS
+        );
+      });
+
+      const holdingsBySymbol = excludedActivities.reduce<
+        Record<
+          string,
+          { currency: string; quantity: number; unitPrice: number }
+        >
+      >((result, activity) => {
+        const key = `${activity.assetProfile?.dataSource}:${activity.assetProfile?.symbol}`;
+
+        result[key] ??= {
+          currency: activity.assetProfile?.currency,
+          quantity: 0,
+          unitPrice: 0
+        };
+
+        if (activity.type === 'BUY') {
+          result[key].quantity += activity.quantity;
+        } else if (activity.type === 'SELL') {
+          result[key].quantity -= activity.quantity;
+        }
+
+        result[key].unitPrice = activity.unitPrice;
+
+        return result;
+      }, {});
+
+      const openHoldings = Object.entries(holdingsBySymbol).filter(
+        ([, { quantity }]) => quantity > 0
+      );
+
+      if (!openHoldings.length) {
+        return new Big(0);
+      }
+
+      const dataGatheringItems = openHoldings.map(([identifier]) => {
+        const [dataSource, symbol] = identifier.split(':');
+
+        return {
+          dataSource: dataSource as DataSource,
+          symbol
+        };
+      });
+
+      const { values } = await currentRateService.getValues({
+        assetProfileIdentifiersWithQuotes: dataGatheringItems,
+        dataGatheringItems,
+        dateQuery: { in: [new Date()] }
+      });
+
+      return openHoldings.reduce((sum, [identifier, holding]) => {
+        const [dataSource, symbol] = identifier.split(':');
+        const marketPrice = values.find((value) => {
+          return (
+            value.dataSource === (dataSource as DataSource) &&
+            value.symbol === symbol
+          );
+        })?.marketPrice;
+
+        const unitPrice = marketPrice ?? holding.unitPrice;
+        const valueInAssetCurrency = holding.quantity * unitPrice;
+
+        return sum.plus(
+          exchangeRateDataService.toCurrency(
+            valueInAssetCurrency,
+            holding.currency ?? 'CHF',
+            'CHF'
+          )
+        );
+      }, new Big(0));
+    }
+
     function createPortfolioCalculator() {
+      const snapshot = {
+        currentValueInBaseCurrency: new Big(3000),
+        dividendYieldPercent: new Big(0),
+        dividendYieldPercentWithCurrencyEffect: new Big(0),
+        totalCashInBaseCurrency: new Big(1000),
+        totalInvestment: new Big(2000),
+        totalInvestmentWithCurrencyEffect: new Big(2000)
+      };
+
       return {
         getFeesInBaseCurrency: jest.fn().mockResolvedValue(new Big(0)),
         getInterestInBaseCurrency: jest.fn().mockResolvedValue(new Big(0)),
         getLiabilitiesInBaseCurrency: jest.fn().mockResolvedValue(new Big(0)),
-        getSnapshot: jest.fn().mockResolvedValue({
-          currentValueInBaseCurrency: new Big(3000),
-          dividendYieldPercent: new Big(0),
-          dividendYieldPercentWithCurrencyEffect: new Big(0),
-          totalCashInBaseCurrency: new Big(1000),
-          totalInvestment: new Big(2000),
-          totalInvestmentWithCurrencyEffect: new Big(2000)
-        }),
+        getSnapshot: jest.fn().mockResolvedValue(snapshot),
         getStartDate: jest.fn().mockReturnValue(parseDate('2024-01-01')),
-        getUnfilteredNetWorth: jest.fn().mockResolvedValue(new Big(3000))
+        getUnfilteredNetWorth: jest.fn().mockImplementation(async () => {
+          const cashDetailsWithExcludedAccounts =
+            await accountService.getCashDetails({
+              userId: userDummyData.id,
+              currency: 'CHF',
+              withExcludedAccounts: true
+            });
+
+          const excludedBalanceInBaseCurrency = new Big(
+            cashDetailsWithExcludedAccounts.balanceInBaseCurrency
+          ).minus(1000);
+
+          const valueOfExcludedActivitiesInBaseCurrency =
+            await getValueOfExcludedActivitiesInBaseCurrency();
+
+          return snapshot.currentValueInBaseCurrency
+            .plus(excludedBalanceInBaseCurrency)
+            .plus(valueOfExcludedActivitiesInBaseCurrency);
+        })
       } as unknown as PortfolioCalculatorExtended;
     }
 

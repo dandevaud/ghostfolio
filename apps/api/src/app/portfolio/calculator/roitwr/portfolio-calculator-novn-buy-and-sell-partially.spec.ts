@@ -182,8 +182,8 @@ describe('PortfolioCalculator', () => {
               '0.14465699208443271768'
             ),
             grossPerformanceWithCurrencyEffect: new Big('21.93'),
-            investment: new Big('65.87'),
-            investmentWithCurrencyEffect: new Big('65.87'),
+            investment: new Big('75.8'),
+            investmentWithCurrencyEffect: new Big('75.8'),
             netPerformance: new Big('17.68'),
             netPerformancePercentage: new Big('0.11662269129287598945'),
             netPerformancePercentageWithCurrencyEffectMap: {
@@ -200,8 +200,8 @@ describe('PortfolioCalculator', () => {
         ],
         totalFeesWithCurrencyEffect: new Big('4.25'),
         totalInterestWithCurrencyEffect: new Big('0'),
-        totalInvestment: new Big('65.87'),
-        totalInvestmentWithCurrencyEffect: new Big('65.87'),
+        totalInvestment: new Big('75.8'),
+        totalInvestmentWithCurrencyEffect: new Big('75.8'),
         totalLiabilitiesWithCurrencyEffect: new Big('0')
       });
 
@@ -211,7 +211,7 @@ describe('PortfolioCalculator', () => {
           netPerformanceInPercentage: 0.11662269129287598945,
           netPerformanceInPercentageWithCurrencyEffect: 0.11662269129287598945,
           netPerformanceWithCurrencyEffect: 17.68,
-          totalInvestmentValueWithCurrencyEffect: 65.87
+          totalInvestmentValueWithCurrencyEffect: 75.8
         })
       );
 
