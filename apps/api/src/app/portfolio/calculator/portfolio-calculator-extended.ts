@@ -59,7 +59,7 @@ export abstract class PortfolioCalculatorExtended extends PortfolioCalculator {
   protected activitiesService: ActivitiesService;
   protected marketMap: { [date: string]: { [symbol: string]: Big } } = {};
   private holdings: { [date: string]: { [symbol: string]: Big } } = {};
-  private chartDateMap: { [date: string]: boolean } = {};
+  private chartDateMap: { [date: string]: true } = {};
 
   public constructor({
     accountBalanceItems,
@@ -1497,20 +1497,19 @@ export abstract class PortfolioCalculatorExtended extends PortfolioCalculator {
   }): { [date: string]: true } {
     // Create a map of all relevant chart dates:
     // 1. Add transaction point dates
-    const chartDateMap = this.holdingBalancesByDate.reduce(
-      (result, { date }) => {
-        result[date] = true;
-        return result;
-      },
-      {}
-    );
+    this.chartDateMap = this.holdingBalancesByDate.reduce<{
+      [date: string]: true;
+    }>((result, { date }) => {
+      result[date] = true;
+      return result;
+    }, {});
 
     // 2. Add dates between transactions respecting the specified step size
     for (const date of eachDayOfInterval(
       { end: endDate, start: startDate },
       { step }
     )) {
-      chartDateMap[format(date, DATE_FORMAT)] = true;
+      this.chartDateMap[format(date, DATE_FORMAT)] = true;
     }
 
     if (step > 1) {
@@ -1519,7 +1518,7 @@ export abstract class PortfolioCalculatorExtended extends PortfolioCalculator {
         { end: endDate, start: subDays(endDate, 90) },
         { step: 3 }
       )) {
-        chartDateMap[format(date, DATE_FORMAT)] = true;
+        this.chartDateMap[format(date, DATE_FORMAT)] = true;
       }
 
       // Reduce the step size of last 30 days
@@ -1527,12 +1526,12 @@ export abstract class PortfolioCalculatorExtended extends PortfolioCalculator {
         { end: endDate, start: subDays(endDate, 30) },
         { step: 1 }
       )) {
-        chartDateMap[format(date, DATE_FORMAT)] = true;
+        this.chartDateMap[format(date, DATE_FORMAT)] = true;
       }
     }
 
     // Make sure the end date is present
-    chartDateMap[format(endDate, DATE_FORMAT)] = true;
+    this.chartDateMap[format(endDate, DATE_FORMAT)] = true;
 
     // Make sure some key dates are present
     for (const dateRange of DATE_RANGES) {
@@ -1543,14 +1542,14 @@ export abstract class PortfolioCalculatorExtended extends PortfolioCalculator {
         !isBefore(dateRangeStart, startDate) &&
         !isAfter(dateRangeStart, endDate)
       ) {
-        chartDateMap[format(dateRangeStart, DATE_FORMAT)] = true;
+        this.chartDateMap[format(dateRangeStart, DATE_FORMAT)] = true;
       }
 
       if (
         !isBefore(dateRangeEnd, startDate) &&
         !isAfter(dateRangeEnd, endDate)
       ) {
-        chartDateMap[format(dateRangeEnd, DATE_FORMAT)] = true;
+        this.chartDateMap[format(dateRangeEnd, DATE_FORMAT)] = true;
       }
     }
 
@@ -1572,7 +1571,7 @@ export abstract class PortfolioCalculatorExtended extends PortfolioCalculator {
       }
     }
 
-    return chartDateMap;
+    return this.chartDateMap;
   }
 
   private calculateTimeWeightedPerformance(

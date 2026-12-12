@@ -1131,6 +1131,15 @@ exports[`AppModule should keep the security of each route 1`] = `
     "interceptors": [],
     "permission": "accessAdminControl",
   },
+  "POST /admin/gather/missing": {
+    "allowDuringImpersonation": true,
+    "guards": [
+      "AuthGuard('jwt')",
+      "HasPermissionGuard",
+    ],
+    "interceptors": [],
+    "permission": "accessAdminControl",
+  },
   "POST /admin/gather/profile-data": {
     "allowDuringImpersonation": true,
     "guards": [
@@ -1141,6 +1150,15 @@ exports[`AppModule should keep the security of each route 1`] = `
     "permission": "accessAdminControl",
   },
   "POST /admin/gather/profile-data/:dataSource/:symbol": {
+    "allowDuringImpersonation": true,
+    "guards": [
+      "AuthGuard('jwt')",
+      "HasPermissionGuard",
+    ],
+    "interceptors": [],
+    "permission": "accessAdminControl",
+  },
+  "POST /admin/gatherMissing/:dataSource/:symbol": {
     "allowDuringImpersonation": true,
     "guards": [
       "AuthGuard('jwt')",

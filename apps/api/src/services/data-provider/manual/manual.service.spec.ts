@@ -15,16 +15,18 @@ jest.mock('@ghostfolio/api/services/fetch/fetch.service', () => {
 describe('ManualService', () => {
   let manualService: ManualService;
   let prismaService: {
+    $transaction: jest.Mock;
     marketData: {
-      findFirst: jest.Mock;
+      findMany: jest.Mock;
     };
   };
   let symbolProfileService: SymbolProfileService;
 
   beforeEach(() => {
     prismaService = {
+      $transaction: jest.fn(),
       marketData: {
-        findFirst: jest.fn()
+        findMany: jest.fn()
       }
     };
 
@@ -45,12 +47,20 @@ describe('ManualService', () => {
         B: 22
       };
 
-      prismaService.marketData.findFirst.mockImplementation(
+      prismaService.$transaction.mockImplementation((promises) => {
+        return Promise.all(promises);
+      });
+
+      prismaService.marketData.findMany.mockImplementation(
         ({ where: { symbol } }) => {
           return Promise.resolve(
-            latestMarketPrices[symbol]
-              ? { symbol, marketPrice: latestMarketPrices[symbol] }
-              : null
+            symbol.in
+              .filter((symbol) => {
+                return latestMarketPrices[symbol] !== undefined;
+              })
+              .map((symbol) => {
+                return { symbol, marketPrice: latestMarketPrices[symbol] };
+              })
           );
         }
       );
@@ -65,9 +75,14 @@ describe('ManualService', () => {
         symbols: ['A', 'B', 'C']
       });
 
-      expect(prismaService.marketData.findFirst).toHaveBeenCalledWith({
+      expect(prismaService.marketData.findMany).toHaveBeenCalledWith({
+        distinct: ['symbol'],
         orderBy: { date: 'desc' },
-        where: { dataSource: DataSource.MANUAL, symbol: 'A' }
+        take: 3,
+        where: {
+          dataSource: DataSource.MANUAL,
+          symbol: { in: ['A', 'B', 'C'] }
+        }
       });
 
       expect(quotes).toEqual({

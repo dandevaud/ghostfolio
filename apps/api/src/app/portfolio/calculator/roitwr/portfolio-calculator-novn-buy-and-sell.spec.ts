@@ -261,8 +261,8 @@ describe('PortfolioCalculator', () => {
             quantity: new Big('0'),
             symbol: 'NOVN.SW',
             tags: [],
-            timeWeightedInvestment: new Big('151.6'),
-            timeWeightedInvestmentWithCurrencyEffect: new Big('151.6'),
+            averageInvestment: new Big('151.6'),
+            averageInvestmentWithCurrencyEffect: new Big('151.6'),
             valueInBaseCurrency: new Big('0')
           }
         ],
@@ -290,7 +290,7 @@ describe('PortfolioCalculator', () => {
 
       expect(investmentsByMonth).toEqual([
         { date: '2022-03-01', investment: 151.6 },
-        { date: '2022-04-01', investment: -171.46 }
+        { date: '2022-04-01', investment: -151.6 }
       ]);
     });
   });
