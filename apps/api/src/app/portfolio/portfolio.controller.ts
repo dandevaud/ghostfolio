@@ -163,7 +163,7 @@ export class PortfolioController {
           );
         })
         .map(({ valueInBaseCurrency }) => {
-          return valueInBaseCurrency;
+          return valueInBaseCurrency ?? 0;
         })
         .reduce((a, b) => {
           return a + b;
@@ -173,7 +173,7 @@ export class PortfolioController {
         portfolioPosition.investment =
           portfolioPosition.investment / totalInvestment;
         portfolioPosition.valueInPercentage =
-          portfolioPosition.valueInBaseCurrency / totalValue;
+          (portfolioPosition.valueInBaseCurrency ?? 0) / totalValue;
         portfolioPosition.assetProfile.assetClass = hasDetails
           ? portfolioPosition.assetProfile.assetClass
           : undefined;
@@ -196,11 +196,13 @@ export class PortfolioController {
       }
 
       for (const [name, { valueInBaseCurrency }] of Object.entries(accounts)) {
-        accounts[name].valueInPercentage = valueInBaseCurrency / totalValue;
+        accounts[name].valueInPercentage =
+          (valueInBaseCurrency ?? 0) / totalValue;
       }
 
       for (const [name, { valueInBaseCurrency }] of Object.entries(platforms)) {
-        platforms[name].valueInPercentage = valueInBaseCurrency / totalValue;
+        platforms[name].valueInPercentage =
+          (valueInBaseCurrency ?? 0) / totalValue;
       }
       convertValuesToPercentages({ accounts, holdings, platforms });
     }
@@ -478,14 +480,14 @@ export class PortfolioController {
     const { performance } = await this.portfolioService.getPerformance({
       dateRange: range,
       filters,
-      user,
+      user: user ?? undefined,
       withExcludedAccounts: false,
       userId
     });
 
     const holdings = await this.portfolioService.getHoldings({
       filters,
-      user,
+      user: user ?? undefined,
       userId,
       dateRange: range
     });
@@ -604,7 +606,7 @@ export class PortfolioController {
 
     const performanceInformation = await this.portfolioService.getPerformance({
       filters,
-      user,
+      user: user ?? undefined,
       userId,
       dateRange: range
     });

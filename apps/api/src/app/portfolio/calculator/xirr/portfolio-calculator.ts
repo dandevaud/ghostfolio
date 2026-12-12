@@ -15,7 +15,6 @@ import { DateRange } from '@ghostfolio/common/types';
 import { PerformanceCalculationType } from '@ghostfolio/common/types/performance-calculation-type.type';
 
 import { Big } from 'big.js';
-import { differenceInDays } from 'date-fns';
 
 export class XirrPortfolioCalculator extends RoiTwrPortfolioCalculator {
   private static readonly CASH_FLOW_ACTIVITY_TYPES = new Set([
@@ -123,7 +122,7 @@ export class XirrPortfolioCalculator extends RoiTwrPortfolioCalculator {
     if (initialValue > 0) {
       cashFlows.push({
         amount: -initialValue,
-        date: parseDate(startDateString)
+        date: parseDate(startDateString)!
       });
     }
 
@@ -142,8 +141,8 @@ export class XirrPortfolioCalculator extends RoiTwrPortfolioCalculator {
             .map(({ assetProfile }) => {
               return assetProfile.currency;
             })
-            .filter((currency) => {
-              return currency !== this.currency;
+            .filter((currency): currency is string => {
+              return currency !== undefined && currency !== this.currency;
             })
         )
       );
@@ -152,8 +151,8 @@ export class XirrPortfolioCalculator extends RoiTwrPortfolioCalculator {
         foreignCurrencies.length > 0
           ? await this.exchangeRateDataService.getExchangeRatesByCurrency({
               currencies: foreignCurrencies,
-              endDate: parseDate(endDateString),
-              startDate: parseDate(startDateString),
+              endDate: parseDate(endDateString)!,
+              startDate: parseDate(startDateString)!,
               targetCurrency: this.currency
             })
           : {};
@@ -162,7 +161,7 @@ export class XirrPortfolioCalculator extends RoiTwrPortfolioCalculator {
         const exchangeRate = this.getExchangeRateForDate({
           dateString: activity.date,
           exchangeRatesByCurrency,
-          fromCurrency: activity.assetProfile.currency
+          fromCurrency: activity.assetProfile.currency!
         });
 
         const amountInBaseCurrency =
@@ -183,29 +182,20 @@ export class XirrPortfolioCalculator extends RoiTwrPortfolioCalculator {
         if (cashFlowAmount !== 0) {
           cashFlows.push({
             amount: cashFlowAmount,
-            date: parseDate(activity.date)
+            date: parseDate(activity.date)!
           });
         }
       }
     }
 
-    if (lastChartItem.valueWithCurrencyEffect > 0) {
+    if ((lastChartItem.valueWithCurrencyEffect ?? 0) > 0) {
       cashFlows.push({
-        amount: lastChartItem.valueWithCurrencyEffect,
-        date: parseDate(endDateString)
+        amount: lastChartItem.valueWithCurrencyEffect!,
+        date: parseDate(endDateString)!
       });
     }
 
-    const annualizedReturn = calculateXirr({ cashFlows });
-
-    if (annualizedReturn === undefined) {
-      return undefined;
-    }
-
-    return this.toPeriodReturn({
-      annualizedReturn,
-      cashFlows
-    });
+    return calculateXirr({ cashFlows });
   }
 
   private getExchangeRateForDate({
@@ -262,7 +252,7 @@ export class XirrPortfolioCalculator extends RoiTwrPortfolioCalculator {
     if (valueAtStartDate.gt(0)) {
       cashFlows.push({
         amount: -valueAtStartDate.toNumber(),
-        date: parseDate(startDateString)
+        date: parseDate(startDateString)!
       });
     }
 
@@ -296,7 +286,7 @@ export class XirrPortfolioCalculator extends RoiTwrPortfolioCalculator {
       if (cashFlowAmount !== 0) {
         cashFlows.push({
           amount: cashFlowAmount,
-          date: parseDate(activity.date)
+          date: parseDate(activity.date)!
         });
       }
     }
@@ -309,40 +299,11 @@ export class XirrPortfolioCalculator extends RoiTwrPortfolioCalculator {
     if (valueAtEndDate.gt(0)) {
       cashFlows.push({
         amount: valueAtEndDate.toNumber(),
-        date: parseDate(endDateString)
+        date: parseDate(endDateString)!
       });
     }
 
-    const annualizedReturn = calculateXirr({ cashFlows });
-
-    if (annualizedReturn === undefined) {
-      return undefined;
-    }
-
-    return this.toPeriodReturn({
-      annualizedReturn,
-      cashFlows
-    });
-  }
-
-  private toPeriodReturn({
-    annualizedReturn,
-    cashFlows
-  }: {
-    annualizedReturn: number;
-    cashFlows: XirrCashFlow[];
-  }) {
-    const timestamps = cashFlows.map(({ date }) => {
-      return date.getTime();
-    });
-
-    const years =
-      differenceInDays(
-        new Date(Math.max(...timestamps)),
-        new Date(Math.min(...timestamps))
-      ) / 365;
-
-    return Math.pow(1 + annualizedReturn, years) - 1;
+    return calculateXirr({ cashFlows });
   }
 
   private getExchangeRateOfHolding({

@@ -435,7 +435,7 @@ export class ImportService {
             await this.tagService.getTag({ id: tag.id });
             let oldTagId: string | undefined;
 
-            if (existingTagIds.has(tag.id)) {
+            if (tag.id && existingTagIds.has(tag.id)) {
               oldTagId = tag.id;
               delete tag.id;
             }

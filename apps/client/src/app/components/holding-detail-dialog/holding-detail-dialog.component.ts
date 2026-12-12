@@ -25,6 +25,7 @@ import {
 import { hasPermission, permissions } from '@ghostfolio/common/permissions';
 import { internalRoutes } from '@ghostfolio/common/routes/routes';
 import { AccountWithValue } from '@ghostfolio/common/types';
+import { PerformanceCalculationType } from '@ghostfolio/common/types/performance-calculation-type.type';
 import type { MarketData, Tag } from '@ghostfolio/prisma/browser';
 import { GfAccountsTableComponent } from '@ghostfolio/ui/accounts-table';
 import { GfActivitiesTableComponent } from '@ghostfolio/ui/activities-table';
@@ -184,6 +185,7 @@ export class GfHoldingDetailDialogComponent implements OnInit {
   protected netPerformanceWithCurrencyEffectPrecision = 2;
   protected pageIndex = 0;
   protected readonly pageSize = DEFAULT_PAGE_SIZE;
+  protected readonly PerformanceCalculationType = PerformanceCalculationType;
   protected quantity: number;
   protected quantityPrecision = 2;
   public stakePrecision = 2;

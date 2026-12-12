@@ -46,7 +46,7 @@ export class SymbolProfileOverwriteService {
   public async GetSymbolProfileId(
     Symbol: string,
     datasource: DataSource
-  ): Promise<string> {
+  ): Promise<string | undefined> {
     const SymbolProfileId = await this.prismaService.symbolProfile
       .findFirst({
         where: {
@@ -54,7 +54,7 @@ export class SymbolProfileOverwriteService {
           dataSource: datasource
         }
       })
-      .then((s) => s.id);
+      .then((s) => s?.id);
 
     const symbolProfileIdSaved = await this.prismaService.assetProfileOverrides
       .findFirst({

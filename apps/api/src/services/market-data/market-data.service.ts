@@ -246,11 +246,11 @@ export class MarketDataService {
     return this.prismaService.marketData.upsert({
       where,
       create: {
-        dataSource: where.dataSource_symbol_date.dataSource,
-        date: where.dataSource_symbol_date.date,
+        dataSource: where.dataSource_symbol_date!.dataSource,
+        date: where.dataSource_symbol_date!.date,
         marketPrice: data.marketPrice,
         state: data.state,
-        symbol: where.dataSource_symbol_date.symbol
+        symbol: where.dataSource_symbol_date!.symbol
       },
       update: { marketPrice: data.marketPrice, state: data.state }
     });
@@ -268,14 +268,7 @@ export class MarketDataService {
     whereToDelete?: Prisma.MarketDataWhereInput;
   }): Promise<MarketData[]> {
     const upsertPromises = data.map(
-      async ({
-        dataSource,
-        date,
-        isCarriedForward,
-        marketPrice,
-        symbol,
-        state
-      }) => {
+      ({ dataSource, date, isCarriedForward, marketPrice, symbol, state }) => {
         return this.prismaService.marketData.upsert({
           create: {
             dataSource: dataSource as DataSource,
@@ -316,8 +309,8 @@ export class MarketDataService {
   private handleMissingDates(
     dateQueryMissing: any,
     tasks: Promise<any>[],
-    skip: number,
-    take: number,
+    skip: number | undefined,
+    take: number | undefined,
     assetProfileIdentifiers: AssetProfileIdentifier[]
   ) {
     if (dateQueryMissing) {
@@ -351,8 +344,8 @@ export class MarketDataService {
     dataSource: DataSource,
     symbol: string,
     dateQueryBeforeToday: DateQuery,
-    skip: number,
-    take: number
+    skip?: number,
+    take?: number
   ) {
     const quoteKey = this.redisCacheService.getQuoteKey({
       dataSource,

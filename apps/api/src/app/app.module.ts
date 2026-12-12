@@ -86,7 +86,7 @@ import { PortfolioModule } from './portfolio/portfolio.module';
       adapter: BullBoardExpressAdapter,
       boardOptions: {
         uiConfig: {
-          boardLogo: false,
+          boardLogo: { path: '' },
           boardTitle: 'Job Queues',
           favIcon: {
             alternative: '/assets/favicon-32x32.png',

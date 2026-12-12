@@ -194,7 +194,7 @@ export class GfPortfolioSummaryComponent implements OnChanges {
 
       case PerformanceCalculationType.XIRR:
         return {
-          title: 'Extended Internal Rate of Return',
+          title: 'Extended Internal Rate of Return (annualized)',
           value: PerformanceCalculationType.XIRR
         };
 

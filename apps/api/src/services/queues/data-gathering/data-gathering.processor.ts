@@ -229,7 +229,7 @@ export class DataGatheringProcessor {
     try {
       Logger.log(
         `Historical market data gathering for missing values has been started for ${symbol} (${dataSource}) at ${format(
-          date,
+          date!,
           DATE_FORMAT
         )}`,
         `DataGatheringProcessor (${GATHER_HISTORICAL_MARKET_DATA_PROCESS_JOB_NAME})`
@@ -285,13 +285,15 @@ export class DataGatheringProcessor {
           historicalData,
           symbol,
           dataSource
-        ).filter((data) => data !== undefined);
+        ).filter(
+          (data): data is Prisma.MarketDataUpdateInput => data !== undefined
+        );
 
       await this.marketDataService.updateMany({ data });
 
       Logger.log(
         `Historical market data gathering for missing values has been completed for ${symbol} (${dataSource}) at ${format(
-          date,
+          date!,
           DATE_FORMAT
         )}`,
         `DataGatheringProcessor (${GATHER_HISTORICAL_MARKET_DATA_PROCESS_JOB_NAME})`
@@ -329,7 +331,7 @@ export class DataGatheringProcessor {
     >,
     symbol: string,
     dataSource: DataSource
-  ): Prisma.MarketDataUpdateInput[] {
+  ): (Prisma.MarketDataUpdateInput | undefined)[] {
     return missingMarketData.map((date) => {
       if (
         isNumber(

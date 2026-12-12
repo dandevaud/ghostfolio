@@ -64,6 +64,18 @@ export class RoiTwrPortfolioCalculator extends PortfolioCalculatorExtended {
       accumulatedValuesByDate
     });
 
+    // The time-weighted performance is the chained return of the sub-periods.
+    // The net performance excludes the investment changes, hence its growth
+    // relative to the value at the start of the sub-period is the return which
+    // is independent of deposits and withdrawals.
+    let timeWeightedPerformanceFactor = new Big(1);
+    let timeWeightedPerformanceFactorWithCurrencyEffect = new Big(1);
+
+    let previousNetPerformanceValue = new Big(0);
+    let previousNetPerformanceValueWithCurrencyEffect = new Big(0);
+    let previousTotalCurrentValue = new Big(0);
+    let previousTotalCurrentValueWithCurrencyEffect = new Big(0);
+
     return mapValues(accumulatedValuesByDate, (accumulatedValues, date) => {
       const performancePercentages =
         this.getPerformancePercentagesOfAccumulatedValues({
@@ -71,12 +83,49 @@ export class RoiTwrPortfolioCalculator extends PortfolioCalculatorExtended {
           ...investedCapitalByDate[date]
         });
 
+      const {
+        totalCurrentValue,
+        totalCurrentValueWithCurrencyEffect,
+        totalNetPerformanceValue,
+        totalNetPerformanceValueWithCurrencyEffect
+      } = accumulatedValues;
+
+      if (previousTotalCurrentValue.gt(0)) {
+        const periodReturn = totalNetPerformanceValue
+          .minus(previousNetPerformanceValue)
+          .div(previousTotalCurrentValue);
+
+        timeWeightedPerformanceFactor = timeWeightedPerformanceFactor.mul(
+          periodReturn.plus(1)
+        );
+      }
+
+      if (previousTotalCurrentValueWithCurrencyEffect.gt(0)) {
+        const periodReturnWithCurrencyEffect =
+          totalNetPerformanceValueWithCurrencyEffect
+            .minus(previousNetPerformanceValueWithCurrencyEffect)
+            .div(previousTotalCurrentValueWithCurrencyEffect);
+
+        timeWeightedPerformanceFactorWithCurrencyEffect =
+          timeWeightedPerformanceFactorWithCurrencyEffect.mul(
+            periodReturnWithCurrencyEffect.plus(1)
+          );
+      }
+
+      previousNetPerformanceValue = totalNetPerformanceValue;
+      previousNetPerformanceValueWithCurrencyEffect =
+        totalNetPerformanceValueWithCurrencyEffect;
+      previousTotalCurrentValue = totalCurrentValue;
+      previousTotalCurrentValueWithCurrencyEffect =
+        totalCurrentValueWithCurrencyEffect;
+
       return {
         ...performancePercentages,
-        timeWeightedPerformanceInPercentage:
-          performancePercentages.netPerformanceInPercentage,
+        timeWeightedPerformanceInPercentage: timeWeightedPerformanceFactor
+          .minus(1)
+          .toNumber(),
         timeWeightedPerformanceInPercentageWithCurrencyEffect:
-          performancePercentages.netPerformanceInPercentageWithCurrencyEffect
+          timeWeightedPerformanceFactorWithCurrencyEffect.minus(1).toNumber()
       };
     });
   }
@@ -95,21 +144,22 @@ export class RoiTwrPortfolioCalculator extends PortfolioCalculatorExtended {
 
     for (const [index, historicalDataItem] of historicalDataItems.entries()) {
       if (index === 0) {
-        investedCapital = historicalDataItem.value;
+        investedCapital = historicalDataItem.value ?? 0;
         investedCapitalWithCurrencyEffect =
-          historicalDataItem.valueWithCurrencyEffect;
+          historicalDataItem.valueWithCurrencyEffect ?? 0;
       } else {
         const investmentChange =
-          historicalDataItem.totalInvestment -
-          historicalDataItems[index - 1].totalInvestment;
+          (historicalDataItem.totalInvestment ?? 0) -
+          (historicalDataItems[index - 1]!.totalInvestment ?? 0);
 
         if (investmentChange > 0) {
           investedCapital += investmentChange;
         }
 
         const investmentChangeWithCurrencyEffect =
-          historicalDataItem.totalInvestmentValueWithCurrencyEffect -
-          historicalDataItems[index - 1].totalInvestmentValueWithCurrencyEffect;
+          (historicalDataItem.totalInvestmentValueWithCurrencyEffect ?? 0) -
+          (historicalDataItems[index - 1]!
+            .totalInvestmentValueWithCurrencyEffect ?? 0);
 
         if (investmentChangeWithCurrencyEffect > 0) {
           investedCapitalWithCurrencyEffect +=

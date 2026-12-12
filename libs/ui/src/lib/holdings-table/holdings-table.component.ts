@@ -10,6 +10,7 @@ import {
   AssetProfileIdentifier,
   PortfolioPerformance
 } from '@ghostfolio/common/interfaces';
+import { PerformanceCalculationType } from '@ghostfolio/common/types/performance-calculation-type.type';
 
 import {
   CUSTOM_ELEMENTS_SCHEMA,
@@ -66,6 +67,8 @@ export class GfHoldingsTableComponent {
 
   public readonly mode = input<'default' | 'simple'>('default');
   public readonly pageSize = model(Number.MAX_SAFE_INTEGER);
+  public readonly performanceCalculationType =
+    input<PerformanceCalculationType>();
 
   public readonly holdingClicked = output<AssetProfileIdentifier>();
 
@@ -77,6 +80,7 @@ export class GfHoldingsTableComponent {
   protected totalChange = 0;
   protected totalChangePercentage = 0;
   protected performanceProtected: PortfolioPerformance;
+  protected readonly PerformanceCalculationType = PerformanceCalculationType;
 
   protected readonly dataSource = new MatTableDataSource<HoldingsTableItem>([]);
 

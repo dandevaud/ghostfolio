@@ -187,7 +187,7 @@ export class ExchangeRateDataService {
         OR: [{ SymbolProfile: { currency: currency } }]
       }
     });
-    return result._min.date;
+    return result._min.date!;
   }
 
   public getCurrencies() {

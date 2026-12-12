@@ -499,7 +499,7 @@ export class DataGatheringService {
             jobId: `${getAssetProfileIdentifier({
               dataSource,
               symbol
-            })}-missing-${format(date, DATE_FORMAT)}`
+            })}-missing-${format(date!, DATE_FORMAT)}`
           }
         };
       })

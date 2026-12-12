@@ -309,7 +309,7 @@ export class PortfolioService {
     const userCurrency = this.getUserCurrency(user);
     return Promise.all(
       accounts.map(async (account) => {
-        const activitiesCount = 0;
+        let activitiesCount = 0;
         let dividendInBaseCurrency = 0;
         let interestInBaseCurrency = 0;
         for (const {
@@ -472,7 +472,7 @@ export class PortfolioService {
           date: format(date, DATE_FORMAT),
           investment: this.exchangeRateDataService.toCurrency(
             value,
-            currency ?? assetProfile.currency,
+            currency ?? assetProfile.currency ?? this.getUserCurrency(),
             this.getUserCurrency()
           )
         };
@@ -782,13 +782,13 @@ export class PortfolioService {
         }));
       }
 
-      const tagsInternal = tags.concat(
+      const tagsInternal = (tags ?? []).concat(
         (symbolProfiles.find((sp) => sp.symbol === symbol)?.tags ?? []).map(
           (tag) => ({
             ...tag,
             userId: userId
           })
-        ) as typeof tags
+        ) as NonNullable<typeof tags>
       );
 
       holdings.push({
@@ -1351,7 +1351,7 @@ export class PortfolioService {
       hasErrors: false,
       dateOfFirstActivity: parseDate(chart[0]?.date),
       performance: {
-        dividendInBaseCurrency: lastChartItem.dividendInBaseCurrency,
+        dividendInBaseCurrency: lastChartItem.dividendInBaseCurrency ?? 0,
         netPerformance: groupedNetPerformance,
         netPerformanceWithCurrencyEffect:
           groupedNetPerformanceWithCurrencyEffect,
@@ -2471,7 +2471,7 @@ export class PortfolioService {
           return new Big(
             this.exchangeRateDataService.toCurrency(
               new Big(quantity).mul(unitPrice).toNumber(),
-              currency ?? assetProfile.currency ?? userCurrency,
+              assetProfile.currency ?? userCurrency,
               userCurrency
             )
           );

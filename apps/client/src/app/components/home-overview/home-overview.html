@@ -121,6 +121,9 @@
                 mode="simple"
                 [holdings]="holdings()"
                 [locale]="locale()"
+                [performanceCalculationType]="
+                  user()?.settings?.performanceCalculationType
+                "
                 (holdingClicked)="onHoldingClicked($event)"
               />
             </mat-card-content>

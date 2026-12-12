@@ -81,7 +81,7 @@ export class RoaiPortfolioCalculator extends PortfolioCalculatorExtended {
     let grossPerformanceAtStartDateWithCurrencyEffect = new Big(0);
     let grossPerformanceFromSells = new Big(0);
     let grossPerformanceFromSellsWithCurrencyEffect = new Big(0);
-    let initialValue: Big;
+    let initialValue: Big | undefined;
     const investmentValuesAccumulated: { [date: string]: Big } = {};
 
     const investmentValuesAccumulatedWithCurrencyEffect: {
@@ -130,8 +130,8 @@ export class RoaiPortfolioCalculator extends PortfolioCalculatorExtended {
         // activities of this symbol before the start date
         activity.unitPrice =
           indexOfStartActivity === 0
-            ? activities[i + 1]?.unitPrice
-            : unitPriceAtStartDate;
+            ? activities[i + 1]!.unitPrice
+            : unitPriceAtStartDate!;
       }
 
       if (activity.fee) {
@@ -175,11 +175,11 @@ export class RoaiPortfolioCalculator extends PortfolioCalculatorExtended {
 
       if (activity.type === 'BUY') {
         transactionInvestment = activity.quantity
-          .mul(activity.unitPriceInBaseCurrency)
+          .mul(activity.unitPriceInBaseCurrency!)
           .mul(getFactor(activity.type));
 
         transactionInvestmentWithCurrencyEffect = activity.quantity
-          .mul(activity.unitPriceInBaseCurrencyWithCurrencyEffect)
+          .mul(activity.unitPriceInBaseCurrencyWithCurrencyEffect!)
           .mul(getFactor(activity.type));
 
         totalQuantityFromBuyTransactions =
@@ -260,15 +260,17 @@ export class RoaiPortfolioCalculator extends PortfolioCalculatorExtended {
 
       const grossPerformanceFromSell =
         activity.type === 'SELL'
-          ? activity.unitPriceInBaseCurrency
-              .minus(lastAveragePrice)
+          ? activity
+              .unitPriceInBaseCurrency!.minus(lastAveragePrice)
               .mul(activity.quantity)
           : new Big(0);
 
       const grossPerformanceFromSellWithCurrencyEffect =
         activity.type === 'SELL'
-          ? activity.unitPriceInBaseCurrencyWithCurrencyEffect
-              .minus(lastAveragePriceWithCurrencyEffect)
+          ? activity
+              .unitPriceInBaseCurrencyWithCurrencyEffect!.minus(
+                lastAveragePriceWithCurrencyEffect
+              )
               .mul(activity.quantity)
           : new Big(0);
 
@@ -434,7 +436,7 @@ export class RoaiPortfolioCalculator extends PortfolioCalculatorExtended {
       currentValues,
       currentValuesWithCurrencyEffect,
       dividendValuesWithCurrencyEffect,
-      initialValue,
+      initialValue: initialValue!,
       investmentValuesAccumulated,
       investmentValuesAccumulatedWithCurrencyEffect,
       investmentValuesWithCurrencyEffect,

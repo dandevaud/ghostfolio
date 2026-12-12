@@ -282,7 +282,14 @@
         mat-header-cell
         mat-sort-header="netPerformancePercentWithCurrencyEffect"
       >
-        <span class="d-none d-sm-block" i18n>Performance</span>
+        <span class="d-none d-sm-block">
+          <ng-container i18n>Performance</ng-container>
+          @if (
+            performanceCalculationType() === PerformanceCalculationType.XIRR
+          ) {
+            <span i18n> (annualized)</span>
+          }
+        </span>
         <span class="d-block d-sm-none" i18n-title title="Performance">±</span>
       </th>
       <td

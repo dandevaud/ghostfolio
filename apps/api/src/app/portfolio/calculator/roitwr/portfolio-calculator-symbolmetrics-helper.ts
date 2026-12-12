@@ -143,17 +143,16 @@ export class RoiTWRPortfolioCalculatorSymbolMetricsHelper {
       symbolMetricsHelper.unitPriceAtStartDate
     );
     this.handleOrderFee(order, symbolMetricsHelper);
-    symbolMetricsHelper.unitPrice = this.getUnitPriceAndFillCurrencyDeviations(
-      order,
-      symbolMetricsHelper
-    );
+    symbolMetricsHelper.unitPrice =
+      this.getUnitPriceAndFillCurrencyDeviations(order, symbolMetricsHelper) ??
+      this.ZERO;
 
     if (order.unitPriceInBaseCurrency) {
       symbolMetricsHelper.investmentValueBeforeTransaction =
         symbolMetricsHelper.totalUnits.mul(order.unitPriceInBaseCurrency);
       symbolMetricsHelper.investmentValueBeforeTransactionWithCurrencyEffect =
         symbolMetricsHelper.totalUnits.mul(
-          order.unitPriceInBaseCurrencyWithCurrencyEffect
+          order.unitPriceInBaseCurrencyWithCurrencyEffect!
         );
     }
 
@@ -189,22 +188,22 @@ export class RoiTWRPortfolioCalculatorSymbolMetricsHelper {
     this.fillOrderUnitPricesIfMissing(order, symbolMetricsHelper);
 
     const valueOfInvestment = symbolMetricsHelper.totalUnits.mul(
-      order.unitPriceInBaseCurrency
+      order.unitPriceInBaseCurrency!
     );
 
     const valueOfInvestmentWithCurrencyEffect =
       symbolMetricsHelper.totalUnits.mul(
-        order.unitPriceInBaseCurrencyWithCurrencyEffect
+        order.unitPriceInBaseCurrencyWithCurrencyEffect!
       );
 
     const valueOfPositionsSold =
       order.type === 'SELL'
-        ? order.unitPriceInBaseCurrency.mul(order.quantity)
+        ? order.unitPriceInBaseCurrency!.mul(order.quantity)
         : this.ZERO;
 
     const valueOfPositionsSoldWithCurrencyEffect =
       order.type === 'SELL'
-        ? order.unitPriceInBaseCurrencyWithCurrencyEffect.mul(order.quantity)
+        ? order.unitPriceInBaseCurrencyWithCurrencyEffect!.mul(order.quantity)
         : this.ZERO;
 
     symbolMetricsHelper.totalValueOfPositionsSold =
@@ -424,11 +423,11 @@ export class RoiTWRPortfolioCalculatorSymbolMetricsHelper {
     let transactionInvestmentWithCurrencyEffect = this.ZERO;
     if (symbolMetricsHelper.totalUnits.gt(0)) {
       transactionInvestment = new Big(
-        order.quantity.mul(order.unitPriceInBaseCurrency).toNumber()
+        order.quantity.mul(order.unitPriceInBaseCurrency!).toNumber()
       ).mul(getFactor(order.type));
       transactionInvestmentWithCurrencyEffect = new Big(
         order.quantity
-          .mul(order.unitPriceInBaseCurrencyWithCurrencyEffect)
+          .mul(order.unitPriceInBaseCurrencyWithCurrencyEffect!)
           .toNumber()
       ).mul(getFactor(order.type));
     }
@@ -440,11 +439,11 @@ export class RoiTWRPortfolioCalculatorSymbolMetricsHelper {
     symbolMetricsHelper: PortfolioCalculatorSymbolMetricsHelperObject
   ) {
     const transactionInvestment = order.quantity
-      .mul(order.unitPriceInBaseCurrency)
+      .mul(order.unitPriceInBaseCurrency!)
       .mul(getFactor(order.type));
 
     const transactionInvestmentWithCurrencyEffect = order.quantity
-      .mul(order.unitPriceInBaseCurrencyWithCurrencyEffect)
+      .mul(order.unitPriceInBaseCurrencyWithCurrencyEffect!)
       .mul(getFactor(order.type));
 
     symbolMetricsHelper.totalQuantityFromBuyTransactions =
@@ -598,7 +597,7 @@ export class RoiTWRPortfolioCalculatorSymbolMetricsHelper {
 
   public getSymbolMetricsKeyFromOrderType(
     orderType: PortfolioCalculatorActivityItem['type']
-  ): keyof HoldingPerformance {
+  ): keyof HoldingPerformance | undefined {
     switch (orderType) {
       case 'DIVIDEND':
         return 'totalDividend';
@@ -696,7 +695,7 @@ export class RoiTWRPortfolioCalculatorSymbolMetricsHelper {
     orders: PortfolioCalculatorActivityItem[],
     dataSource: DataSource
   ) {
-    let lastUnitPrice: Big;
+    let lastUnitPrice: Big = this.ZERO;
 
     const isCash = orders.some(
       (order) => order.assetProfile.assetSubClass === 'CASH'
@@ -727,7 +726,7 @@ export class RoiTWRPortfolioCalculatorSymbolMetricsHelper {
         );
       }
 
-      const lastOrder = orders.at(-1);
+      const lastOrder = orders.at(-1)!;
 
       lastUnitPrice = lastOrder.unitPriceFromMarketData ?? lastOrder.unitPrice;
     }
