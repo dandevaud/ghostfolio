@@ -2,9 +2,8 @@ import {
   AssetClass,
   AssetSubClass,
   DataGatheringFrequency,
-  DataSource,
-  Tag
-} from '@prisma/client';
+  DataSource
+} from '@ghostfolio/prisma/enums';
 
 import { Country } from './country.interface';
 import { DataProviderInfo } from './data-provider-info.interface';
@@ -39,7 +38,7 @@ export interface EnhancedAssetProfile {
   symbolMapping?: { [key: string]: string };
   updatedAt: Date;
   url?: string;
-  tags?: Tag[];
+  tags?: { id: string; name: string }[];
   userId?: string;
   watchedByCount?: number;
 }

@@ -92,6 +92,10 @@ export class UpdateUserSettingDto {
 
   @IsBoolean()
   @IsOptional()
+  isGhostfolioAiEnabled?: boolean;
+
+  @IsBoolean()
+  @IsOptional()
   isRestrictedView?: boolean;
 
   @IsString()
@@ -101,6 +105,15 @@ export class UpdateUserSettingDto {
   @IsString()
   @IsOptional()
   locale?: string;
+
+  @IsIn([
+    PerformanceCalculationType.ROAI,
+    PerformanceCalculationType.ROI,
+    PerformanceCalculationType.ROITWR,
+    PerformanceCalculationType.XIRR
+  ])
+  @IsOptional()
+  performanceCalculationType?: PerformanceCalculationType;
 
   /**
    * The target financial amount the user aims to reach before retiring.
@@ -132,8 +145,4 @@ export class UpdateUserSettingDto {
 
   @IsOptional()
   xRayRules?: XRayRulesSettings;
-
-  @IsIn(['TWR', 'ROI', 'ROAI', 'MWR'] as PerformanceCalculationType[])
-  @IsOptional()
-  performanceCalculationType?: PerformanceCalculationType;
 }

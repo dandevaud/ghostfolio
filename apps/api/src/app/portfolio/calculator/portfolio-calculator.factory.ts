@@ -1,9 +1,11 @@
 import { CurrentRateService } from '@ghostfolio/api/app/portfolio/current-rate.service';
-import { RedisCacheService } from '@ghostfolio/api/app/redis-cache/redis-cache.service';
 import { LogPerformance } from '@ghostfolio/api/interceptors/performance-logging/performance-logging.interceptor';
+import { ActivitiesService } from '@ghostfolio/api/services/activities/activities.service';
 import { ConfigurationService } from '@ghostfolio/api/services/configuration/configuration.service';
 import { ExchangeRateDataService } from '@ghostfolio/api/services/exchange-rate-data/exchange-rate-data.service';
 import { PortfolioSnapshotService } from '@ghostfolio/api/services/queues/portfolio-snapshot/portfolio-snapshot.service';
+import { RedisCacheService } from '@ghostfolio/api/services/redis-cache/redis-cache.service';
+import { SubscriptionType } from '@ghostfolio/common/enums';
 import {
   Activity,
   Filter,
@@ -13,13 +15,14 @@ import { PerformanceCalculationType } from '@ghostfolio/common/types/performance
 
 import { Injectable } from '@nestjs/common';
 
-import { ActivitiesService } from '../../activities/activities.service';
 import { MwrPortfolioCalculator } from './mwr/portfolio-calculator';
-import { PortfolioCalculator } from './portfolio-calculator';
+import { PortfolioCalculatorExtended } from './portfolio-calculator-extended';
 import { RoaiPortfolioCalculator } from './roai/portfolio-calculator';
 // import { RoaiPortfolioCalculator } from './roai/portfolio-calculator';
 import { RoiPortfolioCalculator } from './roi/portfolio-calculator';
+import { RoiTwrPortfolioCalculator } from './roitwr/portfolio-calculator';
 import { TwrPortfolioCalculator } from './twr/portfolio-calculator';
+import { XirrPortfolioCalculator } from './xirr/portfolio-calculator';
 
 @Injectable()
 export class PortfolioCalculatorFactory {
@@ -39,6 +42,8 @@ export class PortfolioCalculatorFactory {
     calculationType,
     currency,
     filters = [],
+    usePortfolioSnapshotCache = true,
+    subscriptionType,
     userId
   }: {
     accountBalanceItems?: HistoricalDataItem[];
@@ -46,8 +51,10 @@ export class PortfolioCalculatorFactory {
     calculationType: PerformanceCalculationType;
     currency: string;
     filters?: Filter[];
+    usePortfolioSnapshotCache?: boolean;
+    subscriptionType?: SubscriptionType;
     userId: string;
-  }): PortfolioCalculator {
+  }): PortfolioCalculatorExtended {
     switch (calculationType) {
       case PerformanceCalculationType.MWR:
         return new MwrPortfolioCalculator({
@@ -55,6 +62,8 @@ export class PortfolioCalculatorFactory {
           activities,
           currency,
           filters,
+          usePortfolioSnapshotCache,
+          subscriptionType,
           userId,
           configurationService: this.configurationService,
           currentRateService: this.currentRateService,
@@ -70,6 +79,8 @@ export class PortfolioCalculatorFactory {
           activities,
           currency,
           filters,
+          usePortfolioSnapshotCache,
+          subscriptionType,
           userId,
           configurationService: this.configurationService,
           currentRateService: this.currentRateService,
@@ -85,6 +96,8 @@ export class PortfolioCalculatorFactory {
           activities,
           currency,
           filters,
+          usePortfolioSnapshotCache,
+          subscriptionType,
           userId,
           configurationService: this.configurationService,
           currentRateService: this.currentRateService,
@@ -94,12 +107,48 @@ export class PortfolioCalculatorFactory {
           activitiesService: this.activitiesService
         });
 
+      case PerformanceCalculationType.ROITWR:
+        return new RoiTwrPortfolioCalculator({
+          accountBalanceItems,
+          activities,
+          currency,
+          currentRateService: this.currentRateService,
+          usePortfolioSnapshotCache,
+          subscriptionType,
+          userId,
+          configurationService: this.configurationService,
+          exchangeRateDataService: this.exchangeRateDataService,
+          portfolioSnapshotService: this.portfolioSnapshotService,
+          redisCacheService: this.redisCacheService,
+          activitiesService: this.activitiesService,
+          filters
+        });
+
+      case PerformanceCalculationType.XIRR:
+        return new XirrPortfolioCalculator({
+          accountBalanceItems,
+          activities,
+          currency,
+          currentRateService: this.currentRateService,
+          usePortfolioSnapshotCache,
+          subscriptionType,
+          userId,
+          configurationService: this.configurationService,
+          exchangeRateDataService: this.exchangeRateDataService,
+          portfolioSnapshotService: this.portfolioSnapshotService,
+          redisCacheService: this.redisCacheService,
+          activitiesService: this.activitiesService,
+          filters
+        });
+
       case PerformanceCalculationType.TWR:
         return new TwrPortfolioCalculator({
           accountBalanceItems,
           activities,
           currency,
           currentRateService: this.currentRateService,
+          usePortfolioSnapshotCache,
+          subscriptionType,
           userId,
           configurationService: this.configurationService,
           exchangeRateDataService: this.exchangeRateDataService,

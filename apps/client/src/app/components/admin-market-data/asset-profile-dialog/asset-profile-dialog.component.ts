@@ -2,6 +2,7 @@ import { AdminMarketDataService } from '@ghostfolio/client/components/admin-mark
 import { UserService } from '@ghostfolio/client/services/user/user.service';
 import {
   ASSET_CLASS_MAPPING,
+  COMMENT_MAXIMUM_LENGTH,
   PROPERTY_IS_DATA_GATHERING_ENABLED
 } from '@ghostfolio/common/config';
 import { UpdateAssetProfileDto } from '@ghostfolio/common/dtos';
@@ -28,6 +29,19 @@ import {
 } from '@ghostfolio/common/interfaces';
 import { DateRange } from '@ghostfolio/common/types';
 import { jsonValidator, validateObjectForForm } from '@ghostfolio/common/utils';
+import type {
+  AssetProfileSplit,
+  MarketData,
+  Prisma,
+  SymbolProfile,
+  Tag
+} from '@ghostfolio/prisma/browser';
+import {
+  AssetClass,
+  AssetSubClass,
+  DataGatheringFrequency,
+  DataSource
+} from '@ghostfolio/prisma/enums';
 import { GfCurrencySelectorComponent } from '@ghostfolio/ui/currency-selector';
 import { GfEntityLogoComponent } from '@ghostfolio/ui/entity-logo';
 import { GfHistoricalMarketDataEditorComponent } from '@ghostfolio/ui/historical-market-data-editor';
@@ -85,17 +99,6 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatTabsModule } from '@angular/material/tabs';
 import { IonIcon } from '@ionic/angular/standalone';
-import {
-  AssetClass,
-  AssetProfileSplit,
-  AssetSubClass,
-  DataGatheringFrequency,
-  DataSource,
-  MarketData,
-  Prisma,
-  SymbolProfile,
-  Tag
-} from '@prisma/client';
 import { isUUID } from 'class-validator';
 import { format } from 'date-fns';
 import { StatusCodes } from 'http-status-codes';
@@ -110,7 +113,7 @@ import {
   serverOutline,
   trashOutline
 } from 'ionicons/icons';
-import { isBoolean } from 'lodash';
+import { isBoolean } from 'lodash-es';
 import ms from 'ms';
 import { EMPTY } from 'rxjs';
 import { catchError } from 'rxjs/operators';
@@ -188,8 +191,8 @@ export class GfAssetProfileDialogComponent implements OnInit {
     }),
     isActive: [true],
     name: ['', Validators.required],
-    tags: new FormControl<Tag[]>([]),
-    tagsDisconnected: new FormControl<Tag[]>([]),
+    tags: new FormControl<Pick<Tag, 'id' | 'name'>[]>([]),
+    tagsDisconnected: new FormControl<Pick<Tag, 'id' | 'name'>[]>([]),
     scraperConfiguration: this.formBuilder.group<
       Omit<ScraperConfiguration, 'headers'> & {
         headers: FormControl<string | null>;
@@ -242,6 +245,7 @@ export class GfAssetProfileDialogComponent implements OnInit {
 
   protected readonly canDeleteAssetProfile = canDeleteAssetProfile;
   protected canEditAssetProfile = true;
+  protected readonly COMMENT_MAXIMUM_LENGTH = COMMENT_MAXIMUM_LENGTH;
 
   protected countries: {
     [code: string]: { name: string; value: number };
@@ -747,9 +751,9 @@ export class GfAssetProfileDialogComponent implements OnInit {
       assetSubClass:
         this.assetProfileForm.controls.assetSubClass.value ?? undefined,
       comment: getStringOrNull(this.assetProfileForm.controls.comment.value),
-      tags: this.assetProfileForm.get('tags')?.value ?? [],
-      tagsDisconnected:
-        this.assetProfileForm.get('tagsDisconnected')?.value ?? [],
+      tags: (this.assetProfileForm.get('tags')?.value ?? []) as Tag[],
+      tagsDisconnected: (this.assetProfileForm.get('tagsDisconnected')?.value ??
+        []) as Tag[],
       currency: this.assetProfileForm.controls.currency.value ?? undefined,
       dataGatheringFrequency:
         this.assetProfileForm.controls.dataGatheringFrequency.value ??
@@ -928,7 +932,7 @@ export class GfAssetProfileDialogComponent implements OnInit {
       });
   }
 
-  public onRemoveTag(aTag: Tag) {
+  public onRemoveTag(aTag: Pick<Tag, 'id' | 'name'>) {
     this.assetProfileForm.controls['tags'].setValue(
       this.assetProfileForm.controls['tags'].value?.filter(({ id }) => {
         return id !== aTag.id;
@@ -948,8 +952,7 @@ export class GfAssetProfileDialogComponent implements OnInit {
         return id === event.option.value;
       }) ?? {
         name: event.option.viewValue,
-        id: event.option.value,
-        userId: this.user.id
+        id: event.option.value
       }
     ]);
     this.tagInput.nativeElement.value = '';
