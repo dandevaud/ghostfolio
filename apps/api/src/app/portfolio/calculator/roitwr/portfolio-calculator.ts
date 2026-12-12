@@ -217,23 +217,21 @@ export class RoiTwrPortfolioCalculator extends PortfolioCalculatorExtended {
               ] ?? this.ZERO)
         ) ?? this.ZERO;
 
-      let investmentBasis = (
-        currentValuesWithCurrencyEffect[startDateString] ?? this.ZERO
-      ).plus(
-        (
-          legacyInvestmentValuesAccumulatedWithCurrencyEffect[endDateString] ??
-          this.ZERO
-        ).minus(
-          legacyInvestmentValuesAccumulatedWithCurrencyEffect[
-            startDateString
-          ] ?? this.ZERO
-        )
-      );
+      let investmentBasis = this.getCurrentValueWithCurrencyEffectAtDate({
+        currentValuesWithCurrencyEffect,
+        dateString: startDateString
+      });
 
-      if (!investmentBasis.gt(0)) {
-        investmentBasis =
-          legacyInvestmentValuesAccumulatedWithCurrencyEffect[endDateString] ??
-          this.ZERO;
+      for (const item of items) {
+        if (
+          item.date > startDateString &&
+          item.date <= endDateString &&
+          item.transactionInvestmentWithCurrencyEffect.gt(0)
+        ) {
+          investmentBasis = investmentBasis.plus(
+            item.transactionInvestmentWithCurrencyEffect
+          );
+        }
       }
 
       netPerformancePercentageWithCurrencyEffectMap[dateRange] =
@@ -358,21 +356,17 @@ export class RoiTwrPortfolioCalculator extends PortfolioCalculatorExtended {
             )
           );
       } else if (activity.type === 'SELL' && totalUnits.gt(0)) {
+        const investmentChange = this.getInvestmentChangeOfSellTransaction({
+          activity,
+          totalInvestment,
+          totalUnits
+        });
         const investmentChangeWithCurrencyEffect =
-          this.getSmallerAmountOfSellTransactionEitherByMarketPriceOrByInitialInvestmentPrice(
+          this.getInvestmentChangeOfSellTransaction({
             activity,
-            totalUnits,
-            totalInvestmentWithCurrencyEffect,
-            (activity) =>
-              activity.unitPriceInBaseCurrencyWithCurrencyEffect ?? this.ZERO
-          );
-        const investmentChange =
-          this.getSmallerAmountOfSellTransactionEitherByMarketPriceOrByInitialInvestmentPrice(
-            activity,
-            totalUnits,
-            totalInvestment,
-            (activity) => activity.unitPriceInBaseCurrency ?? this.ZERO
-          );
+            totalInvestment: totalInvestmentWithCurrencyEffect,
+            totalUnits
+          });
 
         investmentValuesWithCurrencyEffect[activity.date] = (
           investmentValuesWithCurrencyEffect[activity.date] ?? this.ZERO
@@ -411,19 +405,35 @@ export class RoiTwrPortfolioCalculator extends PortfolioCalculatorExtended {
     };
   }
 
-  private getSmallerAmountOfSellTransactionEitherByMarketPriceOrByInitialInvestmentPrice(
-    activity: PortfolioCalculatorActivityItem,
-    totalUnits: Big,
-    totalInvestment: Big,
-    getUnitPrice: (activity: PortfolioCalculatorActivityItem) => Big
-  ): Big {
-    const priceByMarket = getUnitPrice(activity);
-    const priceByInitialInvestment = totalInvestment.div(totalUnits);
-    const smallerPrice = priceByMarket.lt(priceByInitialInvestment)
-      ? priceByMarket
-      : priceByInitialInvestment;
+  private getCurrentValueWithCurrencyEffectAtDate({
+    currentValuesWithCurrencyEffect,
+    dateString
+  }: {
+    currentValuesWithCurrencyEffect: { [date: string]: Big };
+    dateString: string;
+  }): Big {
+    const latestDate = Object.keys(currentValuesWithCurrencyEffect)
+      .filter((date) => date <= dateString)
+      .sort()
+      .at(-1);
 
-    return activity.quantity.mul(smallerPrice).mul(getFactor(activity.type));
+    return latestDate
+      ? (currentValuesWithCurrencyEffect[latestDate] ?? this.ZERO)
+      : this.ZERO;
+  }
+
+  private getInvestmentChangeOfSellTransaction({
+    activity,
+    totalInvestment,
+    totalUnits
+  }: {
+    activity: PortfolioCalculatorActivityItem;
+    totalInvestment: Big;
+    totalUnits: Big;
+  }): Big {
+    return activity.quantity
+      .mul(totalInvestment.div(totalUnits))
+      .mul(getFactor(activity.type));
   }
 
   protected override getHoldingPerformanceWithInvestedCapital({
