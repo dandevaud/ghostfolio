@@ -398,7 +398,9 @@ export class GfAnalysisPageComponent implements OnInit {
             date,
             value:
               this.user?.settings?.performanceCalculationType ===
-              PerformanceCalculationType.ROITWR
+                PerformanceCalculationType.ROITWR ||
+              this.user?.settings?.performanceCalculationType ===
+                PerformanceCalculationType.XIRR
                 ? (timeWeightedPerformanceInPercentageWithCurrencyEffect ?? 0)
                 : (netPerformanceInPercentageWithCurrencyEffect ?? 0)
           });

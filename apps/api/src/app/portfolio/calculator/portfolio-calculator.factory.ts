@@ -22,6 +22,7 @@ import { RoaiPortfolioCalculator } from './roai/portfolio-calculator';
 import { RoiPortfolioCalculator } from './roi/portfolio-calculator';
 import { RoiTwrPortfolioCalculator } from './roitwr/portfolio-calculator';
 import { TwrPortfolioCalculator } from './twr/portfolio-calculator';
+import { XirrPortfolioCalculator } from './xirr/portfolio-calculator';
 
 @Injectable()
 export class PortfolioCalculatorFactory {
@@ -108,6 +109,23 @@ export class PortfolioCalculatorFactory {
 
       case PerformanceCalculationType.ROITWR:
         return new RoiTwrPortfolioCalculator({
+          accountBalanceItems,
+          activities,
+          currency,
+          currentRateService: this.currentRateService,
+          usePortfolioSnapshotCache,
+          subscriptionType,
+          userId,
+          configurationService: this.configurationService,
+          exchangeRateDataService: this.exchangeRateDataService,
+          portfolioSnapshotService: this.portfolioSnapshotService,
+          redisCacheService: this.redisCacheService,
+          activitiesService: this.activitiesService,
+          filters
+        });
+
+      case PerformanceCalculationType.XIRR:
+        return new XirrPortfolioCalculator({
           accountBalanceItems,
           activities,
           currency,

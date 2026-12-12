@@ -192,6 +192,12 @@ export class GfPortfolioSummaryComponent implements OnChanges {
           value: PerformanceCalculationType.ROI
         };
 
+      case PerformanceCalculationType.XIRR:
+        return {
+          title: 'Extended Internal Rate of Return',
+          value: PerformanceCalculationType.XIRR
+        };
+
       default:
         return { title: '', value: '' };
     }
