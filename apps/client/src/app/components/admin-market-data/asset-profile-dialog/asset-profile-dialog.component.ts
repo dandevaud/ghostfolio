@@ -113,7 +113,7 @@ import {
   serverOutline,
   trashOutline
 } from 'ionicons/icons';
-import { isBoolean } from 'lodash-es';
+import { isArray, isBoolean } from 'lodash-es';
 import ms from 'ms';
 import { EMPTY } from 'rxjs';
 import { catchError } from 'rxjs/operators';
@@ -886,8 +886,10 @@ export class GfAssetProfileDialogComponent implements OnInit {
       })
       .pipe(
         catchError(({ error }: HttpErrorResponse) => {
+          const { message } = (error ?? {}) as { message?: string | string[] };
+
           this.notificationService.alert({
-            message: error?.message,
+            message: isArray(message) ? message.join('<br />') : message,
             title: $localize`Error`
           });
           return EMPTY;

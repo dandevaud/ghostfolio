@@ -75,6 +75,8 @@ import {
   AccountWithValue,
   DateRange,
   GroupBy,
+  Market,
+  MarketAdvanced,
   RequestWithUser,
   UserWithSettings
 } from '@ghostfolio/common/types';
@@ -262,7 +264,7 @@ export class PortfolioService {
       where.AND = whereAccountConditions;
     }
 
-    const whereActivity: Prisma.OrderWhereInput =
+    const whereActivity: Prisma.OrderWhereInput | undefined =
       whereActivityConditions.length > 0
         ? { AND: whereActivityConditions }
         : undefined;
@@ -318,7 +320,9 @@ export class PortfolioService {
           tags,
           type,
           unitPrice
-        } of account.activities) {
+        } of account.activities ?? []) {
+          activitiesCount += 1;
+
           if (isDraftActivity({ tags })) {
             continue;
           }
@@ -328,7 +332,7 @@ export class PortfolioService {
               dividendInBaseCurrency +=
                 (await this.exchangeRateDataService.toCurrencyAtDate(
                   new Big(quantity).mul(unitPrice).toNumber(),
-                  currency ?? SymbolProfile.currency,
+                  currency ?? SymbolProfile?.currency ?? userCurrency,
                   userCurrency,
                   date
                 )) ?? 0;
@@ -337,7 +341,7 @@ export class PortfolioService {
               interestInBaseCurrency +=
                 (await this.exchangeRateDataService.toCurrencyAtDate(
                   new Big(quantity).mul(unitPrice).toNumber(),
-                  currency ?? SymbolProfile.currency,
+                  currency ?? SymbolProfile?.currency ?? userCurrency,
                   userCurrency,
                   date
                 )) ?? 0;
@@ -357,7 +361,7 @@ export class PortfolioService {
           allocationInPercentage: 0,
           balanceInBaseCurrency: this.exchangeRateDataService.toCurrency(
             account.balance,
-            account.currency,
+            account.currency ?? userCurrency,
             userCurrency
           ),
           quantity: filterBySymbol
@@ -366,7 +370,7 @@ export class PortfolioService {
           value: this.exchangeRateDataService.toCurrency(
             valueInBaseCurrency,
             userCurrency,
-            account.currency
+            account.currency ?? userCurrency
           )
         };
 
@@ -541,7 +545,7 @@ export class PortfolioService {
   }): Promise<PortfolioInvestmentsResponse> {
     const user = await this.userService.user({ id: userId });
     const userCurrency = this.getUserCurrency(user);
-    const savingsRate = (user.settings?.settings as UserSettings)?.savingsRate;
+    const savingsRate = (user?.settings?.settings as UserSettings)?.savingsRate;
 
     const { endDate, startDate } = getIntervalFromDateRange({ dateRange });
 
@@ -566,13 +570,19 @@ export class PortfolioService {
       userId,
       calculationType: this.getUserPerformanceCalculationType(user),
       currency: userCurrency,
-      subscriptionType: user.subscription?.type
+      subscriptionType: user?.subscription?.type
     });
 
     const { historicalData } = await portfolioCalculator.getSnapshot();
 
     const items = historicalData.filter((historicalDataItem) => {
-      const date = resetHours(parseDate(historicalDataItem.date));
+      const parsedDate = parseDate(historicalDataItem.date);
+
+      if (!parsedDate) {
+        return false;
+      }
+
+      const date = resetHours(parsedDate);
 
       return (
         isAfter(date, resetHours(startDate)) &&
@@ -591,7 +601,7 @@ export class PortfolioService {
       investments = items.map(({ date, investmentValueWithCurrencyEffect }) => {
         return {
           date,
-          investment: investmentValueWithCurrencyEffect
+          investment: investmentValueWithCurrencyEffect ?? 0
         };
       });
     }
@@ -629,7 +639,7 @@ export class PortfolioService {
     dateRange?: DateRange;
     filters?: Filter[];
     includeAllHoldings?: boolean;
-    user?: UserWithSettings;
+    user?: UserWithSettings | null;
     userId: string;
     withExcludedAccounts?: boolean;
     withMarkets?: boolean;
@@ -640,7 +650,7 @@ export class PortfolioService {
     const userCurrency = this.getUserCurrency(user);
 
     const emergencyFund = new Big(
-      (user.settings?.settings as UserSettings)?.emergencyFund ?? 0
+      (user?.settings?.settings as UserSettings)?.emergencyFund ?? 0
     );
 
     const portfolioSnapshotFilters = filters?.filter(({ type }) => {
@@ -660,7 +670,7 @@ export class PortfolioService {
       calculationType: this.getUserPerformanceCalculationType(user),
       currency: userCurrency,
       filters: portfolioSnapshotFilters,
-      subscriptionType: user.subscription?.type
+      subscriptionType: user?.subscription?.type
     });
 
     const { createdAt, currentValueInBaseCurrency, hasErrors, positions } =
@@ -937,7 +947,7 @@ export class PortfolioService {
   }: {
     userId: string;
     withExcludedActivities?: boolean;
-  } & AssetProfileIdentifier): Promise<PortfolioHoldingResponse> {
+  } & AssetProfileIdentifier): Promise<PortfolioHoldingResponse | undefined> {
     const user = await this.userService.user({ id: userId });
     const userCurrency = this.getUserCurrency(user);
 
@@ -980,19 +990,17 @@ export class PortfolioService {
       { dataSource, symbol }
     ]);
 
-    const assetProfile =
-      symbolProfile ??
-      ({
+    const assetProfile: PortfolioHoldingResponse['assetProfile'] =
+      symbolProfile ?? {
         dataSource,
         symbol,
         assetClass: AssetClass.LIQUIDITY,
         assetSubClass: AssetSubClass.CASH,
         countries: [],
         currency: symbol,
-        holdings: [],
         name: symbol,
         sectors: []
-      } as EnhancedAssetProfile);
+      };
 
     const portfolioCalculator = this.calculatorFactory.createCalculator({
       activities,
@@ -1001,7 +1009,7 @@ export class PortfolioService {
       currency: userCurrency,
       filters: isExcludedHolding ? holdingFilters : undefined,
       usePortfolioSnapshotCache: !isExcludedHolding,
-      subscriptionType: user.subscription?.type
+      subscriptionType: user?.subscription?.type
     });
 
     const holdingBalancesByDate =
@@ -1083,13 +1091,19 @@ export class PortfolioService {
       for (const [date, { marketPrice }] of Object.entries(
         historicalDataItems
       )) {
-        while (
-          j + 1 < holdingBalancesByDate.length &&
-          !isAfter(
-            parseDate(holdingBalancesByDate[j + 1].date),
-            parseDate(date)
-          )
-        ) {
+        const parsedDate = parseDate(date);
+
+        while (j + 1 < holdingBalancesByDate.length) {
+          const nextBalanceDate = parseDate(holdingBalancesByDate[j + 1].date);
+
+          if (
+            !nextBalanceDate ||
+            !parsedDate ||
+            isAfter(nextBalanceDate, parsedDate)
+          ) {
+            break;
+          }
+
           j++;
         }
 
@@ -1146,7 +1160,6 @@ export class PortfolioService {
       marketPrice,
       marketPriceMax,
       marketPriceMin,
-      tags,
       assetProfile: {
         assetClass: assetProfile.assetClass,
         assetSubClass: assetProfile.assetSubClass,
@@ -1191,6 +1204,7 @@ export class PortfolioService {
         }
       },
       quantity: quantity.toNumber(),
+      tags: tags ?? [],
       value: this.exchangeRateDataService.toCurrency(
         quantity.mul(marketPrice ?? 0).toNumber(),
         currency,
@@ -1258,7 +1272,7 @@ export class PortfolioService {
       userId,
       calculationType: this.getUserPerformanceCalculationType(user),
       currency: userCurrency,
-      subscriptionType: user.subscription?.type
+      subscriptionType: user?.subscription?.type
     });
 
     const { historicalData } = await portfolioCalculator.getSnapshot();
@@ -1273,26 +1287,29 @@ export class PortfolioService {
     // An expired portfolio snapshot can end before the date range until its
     // computation in the background is complete. In this case, the performance
     // in the date range is not known, but the latest values are available.
-
-    const {
-      chart,
-      netPerformance,
-      netPerformanceInPercentage,
-      netPerformanceInPercentageWithCurrencyEffect,
-      netPerformanceWithCurrencyEffect,
-      netWorth,
-      totalInvestment,
-      totalInvestmentValueWithCurrencyEffect,
-      valueWithCurrencyEffect
-    } = await portfolioCalculator.getPerformance(range);
-
     const latestHistoricalDataItem = historicalData.at(-1);
+    const latestHistoricalDataItemDate = latestHistoricalDataItem
+      ? parseDate(latestHistoricalDataItem.date)
+      : undefined;
 
     const latestValues =
       latestHistoricalDataItem &&
-      isBefore(parseDate(latestHistoricalDataItem.date), startDate)
+      latestHistoricalDataItemDate &&
+      isBefore(latestHistoricalDataItemDate, startDate)
         ? latestHistoricalDataItem
         : undefined;
+
+    const {
+      chart,
+      netPerformance = 0,
+      netPerformanceInPercentage = 0,
+      netPerformanceInPercentageWithCurrencyEffect = 0,
+      netPerformanceWithCurrencyEffect = 0,
+      netWorth,
+      totalInvestment = 0,
+      totalInvestmentValueWithCurrencyEffect = 0,
+      valueWithCurrencyEffect = 0
+    } = await portfolioCalculator.getPerformance(range);
 
     let groupedChart = chart;
     const groupedNetPerformance =
@@ -1428,8 +1445,8 @@ export class PortfolioService {
 
     // The cash balance of the summary is split into the emergency fund and
     // the remainder, both denominated in the base currency of the user
-    const cashBalanceInBaseCurrency = new Big(summary.cash)
-      .plus(summary.emergencyFund.cash)
+    const cashBalanceInBaseCurrency = new Big(summary?.cash ?? 0)
+      .plus(summary?.emergencyFund.cash ?? 0)
       .toNumber();
 
     const emergencyFundInBaseCurrency = userSettings.emergencyFund ?? 0;
@@ -1445,14 +1462,14 @@ export class PortfolioService {
     const hasOpenHoldings = holdings.length > 0;
 
     const marketsAdvancedTotalInBaseCurrency = getSum(
-      Object.values(marketsAdvanced).map(({ valueInBaseCurrency }) => {
-        return new Big(valueInBaseCurrency);
+      Object.values(marketsAdvanced ?? {}).map(({ valueInBaseCurrency }) => {
+        return new Big(valueInBaseCurrency ?? 0);
       })
     ).toNumber();
 
     const marketsTotalInBaseCurrency = getSum(
-      Object.values(markets).map(({ valueInBaseCurrency }) => {
-        return new Big(valueInBaseCurrency);
+      Object.values(markets ?? {}).map(({ valueInBaseCurrency }) => {
+        return new Big(valueInBaseCurrency ?? 0);
       })
     ).toNumber();
 
@@ -1467,7 +1484,7 @@ export class PortfolioService {
           [
             new BuyingPower({
               languageCode,
-              buyingPower: summary.cash,
+              buyingPower: summary?.cash ?? 0,
               exchangeRateDataService: this.exchangeRateDataService,
               i18nService: this.i18nService
             })
@@ -1566,7 +1583,7 @@ export class PortfolioService {
           id: 'rule.accountClusterRisk.category'
         }),
         rules:
-          summary.activityCount > 0
+          (summary?.activityCount ?? 0) > 0
             ? await this.rulesService.evaluate(
                 [
                   new AccountClusterRiskCurrentInvestment({
@@ -1599,7 +1616,7 @@ export class PortfolioService {
                   languageCode,
                   currentValueInBaseCurrency: marketsTotalInBaseCurrency,
                   developedMarketsValueInBaseCurrency:
-                    markets.developedMarkets.valueInBaseCurrency,
+                    markets?.developedMarkets.valueInBaseCurrency ?? 0,
                   exchangeRateDataService: this.exchangeRateDataService,
                   i18nService: this.i18nService
                 }),
@@ -1607,7 +1624,7 @@ export class PortfolioService {
                   languageCode,
                   currentValueInBaseCurrency: marketsTotalInBaseCurrency,
                   emergingMarketsValueInBaseCurrency:
-                    markets.emergingMarkets.valueInBaseCurrency,
+                    markets?.emergingMarkets.valueInBaseCurrency ?? 0,
                   exchangeRateDataService: this.exchangeRateDataService,
                   i18nService: this.i18nService
                 })
@@ -1628,7 +1645,7 @@ export class PortfolioService {
                 new RegionalMarketClusterRiskAsiaPacific({
                   languageCode,
                   asiaPacificValueInBaseCurrency:
-                    marketsAdvanced.asiaPacific.valueInBaseCurrency,
+                    marketsAdvanced?.asiaPacific.valueInBaseCurrency ?? 0,
                   currentValueInBaseCurrency:
                     marketsAdvancedTotalInBaseCurrency,
                   exchangeRateDataService: this.exchangeRateDataService,
@@ -1639,7 +1656,7 @@ export class PortfolioService {
                   currentValueInBaseCurrency:
                     marketsAdvancedTotalInBaseCurrency,
                   emergingMarketsValueInBaseCurrency:
-                    marketsAdvanced.emergingMarkets.valueInBaseCurrency,
+                    marketsAdvanced?.emergingMarkets.valueInBaseCurrency ?? 0,
                   exchangeRateDataService: this.exchangeRateDataService,
                   i18nService: this.i18nService
                 }),
@@ -1648,7 +1665,7 @@ export class PortfolioService {
                   currentValueInBaseCurrency:
                     marketsAdvancedTotalInBaseCurrency,
                   europeValueInBaseCurrency:
-                    marketsAdvanced.europe.valueInBaseCurrency,
+                    marketsAdvanced?.europe.valueInBaseCurrency ?? 0,
                   exchangeRateDataService: this.exchangeRateDataService,
                   i18nService: this.i18nService
                 }),
@@ -1657,7 +1674,7 @@ export class PortfolioService {
                   currentValueInBaseCurrency:
                     marketsAdvancedTotalInBaseCurrency,
                   japanValueInBaseCurrency:
-                    marketsAdvanced.japan.valueInBaseCurrency,
+                    marketsAdvanced?.japan.valueInBaseCurrency ?? 0,
                   exchangeRateDataService: this.exchangeRateDataService,
                   i18nService: this.i18nService
                 }),
@@ -1666,7 +1683,7 @@ export class PortfolioService {
                   currentValueInBaseCurrency:
                     marketsAdvancedTotalInBaseCurrency,
                   northAmericaValueInBaseCurrency:
-                    marketsAdvanced.northAmerica.valueInBaseCurrency,
+                    marketsAdvanced?.northAmerica.valueInBaseCurrency ?? 0,
                   exchangeRateDataService: this.exchangeRateDataService,
                   i18nService: this.i18nService
                 })
@@ -1686,10 +1703,10 @@ export class PortfolioService {
             new FeeRatioTotalInvestmentVolume({
               languageCode,
               exchangeRateDataService: this.exchangeRateDataService,
-              fees: summary.fees,
+              fees: summary?.fees ?? 0,
               i18nService: this.i18nService,
               totalInvestmentVolumeInBaseCurrency:
-                summary.totalBuy + summary.totalSell
+                (summary?.totalBuy ?? 0) + (summary?.totalSell ?? 0)
             })
           ],
           userSettings
@@ -1731,7 +1748,14 @@ export class PortfolioService {
     markets: PortfolioDetails['markets'];
     marketsAdvanced: PortfolioDetails['marketsAdvanced'];
   } {
-    const markets: PortfolioDetails['markets'] = {
+    const markets: Record<
+      Market,
+      {
+        id: Market;
+        valueInBaseCurrency: number;
+        valueInPercentage: number;
+      }
+    > = {
       [UNKNOWN_KEY]: {
         id: UNKNOWN_KEY,
         valueInBaseCurrency: 0,
@@ -1754,7 +1778,14 @@ export class PortfolioService {
       }
     };
 
-    const marketsAdvanced: PortfolioDetails['marketsAdvanced'] = {
+    const marketsAdvanced: Record<
+      MarketAdvanced,
+      {
+        id: MarketAdvanced;
+        valueInBaseCurrency: number;
+        valueInPercentage: number;
+      }
+    > = {
       [UNKNOWN_KEY]: {
         id: UNKNOWN_KEY,
         valueInBaseCurrency: 0,
@@ -1793,9 +1824,13 @@ export class PortfolioService {
     };
 
     for (const position of holdings) {
-      const value = position.valueInBaseCurrency;
+      const value = position.valueInBaseCurrency ?? 0;
 
-      if (position.assetProfile.countries.length > 0) {
+      if (
+        position.assetProfile.countries.length > 0 &&
+        position.markets &&
+        position.marketsAdvanced
+      ) {
         markets.developedMarkets.valueInBaseCurrency +=
           position.markets.developedMarkets * value;
         markets.emergingMarkets.valueInBaseCurrency +=
@@ -1881,9 +1916,10 @@ export class PortfolioService {
     };
 
     for (const account of cashDetails.accounts) {
+      const accountCurrency = account.currency ?? userCurrency;
       const convertedBalance = this.exchangeRateDataService.toCurrency(
         account.balance,
-        account.currency,
+        accountCurrency,
         userCurrency
       );
 
@@ -1891,13 +1927,15 @@ export class PortfolioService {
         continue;
       }
 
-      if (cashPositions[account.currency]) {
-        cashPositions[account.currency].investment += convertedBalance;
-        cashPositions[account.currency].valueInBaseCurrency += convertedBalance;
+      if (cashPositions[accountCurrency]) {
+        cashPositions[accountCurrency].investment += convertedBalance;
+        cashPositions[accountCurrency].valueInBaseCurrency =
+          (cashPositions[accountCurrency].valueInBaseCurrency ?? 0) +
+          convertedBalance;
       } else {
-        cashPositions[account.currency] = this.getInitialCashPosition({
+        cashPositions[accountCurrency] = this.getInitialCashPosition({
           balance: convertedBalance,
-          currency: account.currency
+          currency: accountCurrency
         });
       }
     }
@@ -1905,7 +1943,7 @@ export class PortfolioService {
     for (const cashPosition of Object.values(cashPositions)) {
       // Calculate allocations for each currency
       cashPosition.allocationInPercentage = value.gt(0)
-        ? new Big(cashPosition.valueInBaseCurrency).div(value).toNumber()
+        ? new Big(cashPosition.valueInBaseCurrency ?? 0).div(value).toNumber()
         : 0;
     }
 
@@ -1914,7 +1952,15 @@ export class PortfolioService {
 
   private getCashSymbolProfiles(cashDetails: CashDetails) {
     const cashSymbols = [
-      ...new Set(cashDetails.accounts.map(({ currency }) => currency))
+      ...new Set(
+        cashDetails.accounts
+          .map(({ currency }) => {
+            return currency;
+          })
+          .filter((currency): currency is string => {
+            return Boolean(currency);
+          })
+      )
     ];
 
     return cashSymbols.map<EnhancedAssetProfile>((currency) => {
@@ -1930,7 +1976,7 @@ export class PortfolioService {
         assetClass: AssetClass.LIQUIDITY,
         assetSubClass: AssetSubClass.CASH,
         countries: [],
-        createdAt: account.createdAt,
+        createdAt: account?.createdAt ?? new Date(),
         dataSource: this.dataProviderService.getDataSourceForExchangeRates(),
         holdings: [],
         id: currency,
@@ -1938,12 +1984,79 @@ export class PortfolioService {
         name: currency,
         sectors: [],
         symbol: currency,
-        updatedAt: account.updatedAt
+        updatedAt: account?.updatedAt ?? new Date()
       };
     });
   }
 
-  @LogPerformance
+  private getDividendsByGroup({
+    dividends,
+    groupBy
+  }: {
+    dividends: InvestmentItem[];
+    groupBy: GroupBy;
+  }): InvestmentItem[] {
+    if (dividends.length === 0) {
+      return [];
+    }
+
+    const dividendsByGroup: InvestmentItem[] = [];
+    let currentDate: Date | undefined;
+    let investmentByGroup = new Big(0);
+
+    for (const [index, dividend] of dividends.entries()) {
+      const dividendDate = parseDate(dividend.date);
+
+      if (!dividendDate) {
+        continue;
+      }
+
+      if (
+        currentDate &&
+        isSameYear(dividendDate, currentDate) &&
+        (groupBy === 'year' || isSameMonth(dividendDate, currentDate))
+      ) {
+        // Same group: Add up dividends
+
+        investmentByGroup = investmentByGroup.plus(dividend.investment);
+      } else {
+        // New group: Store previous group and reset
+
+        if (currentDate) {
+          dividendsByGroup.push({
+            date: format(
+              set(currentDate, {
+                date: 1,
+                month: groupBy === 'year' ? 0 : currentDate.getMonth()
+              }),
+              DATE_FORMAT
+            ),
+            investment: investmentByGroup.toNumber()
+          });
+        }
+
+        currentDate = dividendDate;
+        investmentByGroup = new Big(dividend.investment);
+      }
+
+      if (index === dividends.length - 1 && currentDate) {
+        // Store current month (latest order)
+        dividendsByGroup.push({
+          date: format(
+            set(currentDate, {
+              date: 1,
+              month: groupBy === 'year' ? 0 : currentDate.getMonth()
+            }),
+            DATE_FORMAT
+          ),
+          investment: investmentByGroup.toNumber()
+        });
+      }
+    }
+
+    return dividendsByGroup;
+  }
+
   private getEmergencyFundHoldingsValueInBaseCurrency({
     holdings
   }: {
@@ -1963,7 +2076,9 @@ export class PortfolioService {
 
     for (const { valueInBaseCurrency } of emergencyFundHoldings) {
       valueInBaseCurrencyOfEmergencyFundHoldings =
-        valueInBaseCurrencyOfEmergencyFundHoldings.plus(valueInBaseCurrency);
+        valueInBaseCurrencyOfEmergencyFundHoldings.plus(
+          valueInBaseCurrency ?? 0
+        );
     }
 
     return valueInBaseCurrencyOfEmergencyFundHoldings.toNumber();
@@ -2202,7 +2317,7 @@ export class PortfolioService {
 
     const totalEmergencyFund = this.getTotalEmergencyFund({
       emergencyFundHoldingsValueInBaseCurrency,
-      userSettings: user.settings?.settings as UserSettings
+      userSettings: user?.settings?.settings as UserSettings
     });
 
     const dateOfFirstActivity = portfolioCalculator.getStartDate();
@@ -2242,7 +2357,7 @@ export class PortfolioService {
       this.getValueOfExcludedActivitiesInBaseCurrency({
         userCurrency,
         activities: excludedActivities,
-        subscriptionType: user.subscription?.type
+        subscriptionType: user?.subscription?.type
       })
     ]);
 
@@ -2356,74 +2471,12 @@ export class PortfolioService {
           return new Big(
             this.exchangeRateDataService.toCurrency(
               new Big(quantity).mul(unitPrice).toNumber(),
-              assetProfile.currency,
+              currency ?? assetProfile.currency ?? userCurrency,
               userCurrency
             )
           );
         })
     );
-  }
-
-  private getDividendsByGroup({
-    dividends,
-    groupBy
-  }: {
-    dividends: InvestmentItem[];
-    groupBy: GroupBy;
-  }): InvestmentItem[] {
-    if (dividends.length === 0) {
-      return [];
-    }
-
-    const dividendsByGroup: InvestmentItem[] = [];
-    let currentDate: Date;
-    let investmentByGroup = new Big(0);
-
-    for (const [index, dividend] of dividends.entries()) {
-      if (
-        isSameYear(parseDate(dividend.date), currentDate) &&
-        (groupBy === 'year' ||
-          isSameMonth(parseDate(dividend.date), currentDate))
-      ) {
-        // Same group: Add up dividends
-
-        investmentByGroup = investmentByGroup.plus(dividend.investment);
-      } else {
-        // New group: Store previous group and reset
-
-        if (currentDate) {
-          dividendsByGroup.push({
-            date: format(
-              set(currentDate, {
-                date: 1,
-                month: groupBy === 'year' ? 0 : currentDate.getMonth()
-              }),
-              DATE_FORMAT
-            ),
-            investment: investmentByGroup.toNumber()
-          });
-        }
-
-        currentDate = parseDate(dividend.date);
-        investmentByGroup = new Big(dividend.investment);
-      }
-
-      if (index === dividends.length - 1) {
-        // Store current month (latest order)
-        dividendsByGroup.push({
-          date: format(
-            set(currentDate, {
-              date: 1,
-              month: groupBy === 'year' ? 0 : currentDate.getMonth()
-            }),
-            DATE_FORMAT
-          ),
-          investment: investmentByGroup.toNumber()
-        });
-      }
-    }
-
-    return dividendsByGroup;
   }
 
   private getTotalEmergencyFund({
@@ -2441,14 +2494,17 @@ export class PortfolioService {
     );
   }
 
-  private getUserCurrency(aUser?: UserWithSettings) {
+  private getUserCurrency(aUser?: UserWithSettings | null) {
     return aUser?.settings?.settings.baseCurrency ?? DEFAULT_CURRENCY;
   }
 
   private getUserPerformanceCalculationType(
-    aUser: UserWithSettings
+    aUser?: UserWithSettings | null
   ): PerformanceCalculationType {
-    return aUser?.settings?.settings.performanceCalculationType;
+    return (
+      aUser?.settings?.settings.performanceCalculationType ??
+      PerformanceCalculationType.ROAI
+    );
   }
 
   private async getValueOfAccountsAndPlatforms({
@@ -2478,7 +2534,7 @@ export class PortfolioService {
 
     let currentAccounts: (AccountWithBalance & {
       Order?: Order[];
-      platform?: Platform;
+      platform?: Platform | null;
       tags?: Tag[];
     })[] = [];
 
@@ -2493,11 +2549,11 @@ export class PortfolioService {
       const accountIds = Array.from(
         new Set(
           activities
-            .filter(({ accountId }) => {
-              return accountId;
-            })
             .map(({ accountId }) => {
               return accountId;
+            })
+            .filter((accountId): accountId is string => {
+              return Boolean(accountId);
             })
         )
       );
@@ -2531,7 +2587,7 @@ export class PortfolioService {
             ? 0
             : this.exchangeRateDataService.toCurrency(
                 account.balance,
-                account.currency,
+                account.currency ?? userCurrency,
                 userCurrency
               );
 
@@ -2704,7 +2760,7 @@ export class PortfolioService {
           return new Big(
             this.exchangeRateDataService.toCurrency(
               quantity.mul(unitPrice).toNumber(),
-              currency ?? assetProfile.currency,
+              currency ?? assetProfile.currency ?? userCurrency,
               userCurrency
             )
           );
@@ -2713,7 +2769,7 @@ export class PortfolioService {
         return new Big(
           this.exchangeRateDataService.toCurrency(
             quantity.mul(marketPrice).toNumber(),
-            assetProfile.currency,
+            assetProfile.currency ?? userCurrency,
             userCurrency
           )
         );

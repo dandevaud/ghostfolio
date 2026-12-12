@@ -674,7 +674,6 @@ export abstract class PortfolioCalculatorExtended extends PortfolioCalculator {
     }, this.ZERO);
   }
 
-  @LogPerformance
   protected override getActivitiesWithMarketPrices({
     activities,
     assetProfile,

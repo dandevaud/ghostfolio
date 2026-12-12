@@ -19,7 +19,11 @@ import { ApiService } from '@ghostfolio/api/services/api/api.service';
 import { ConfigurationService } from '@ghostfolio/api/services/configuration/configuration.service';
 import { UserService } from '@ghostfolio/api/services/user/user.service';
 import { getIntervalFromDateRange } from '@ghostfolio/common/calculation-helper';
-import { UNKNOWN_KEY } from '@ghostfolio/common/config';
+import {
+  DEFAULT_CURRENCY,
+  DEFAULT_DATE_RANGE,
+  UNKNOWN_KEY
+} from '@ghostfolio/common/config';
 import { SubscriptionType } from '@ghostfolio/common/enums';
 import { isCashPosition } from '@ghostfolio/common/helper';
 import {
@@ -353,7 +357,7 @@ export class PortfolioController {
       assetClasses,
       dataSource,
       groupBy,
-      range,
+      range = DEFAULT_DATE_RANGE,
       symbol,
       tags
     }: GetDividendsDto
@@ -366,7 +370,7 @@ export class PortfolioController {
       filterByTags: tags
     });
 
-    const userCurrency = userSettings.baseCurrency;
+    const userCurrency = userSettings.baseCurrency ?? DEFAULT_CURRENCY;
 
     const { endDate, startDate } = getIntervalFromDateRange({
       dateRange: range
@@ -454,7 +458,7 @@ export class PortfolioController {
       dataSource,
       holdingType,
       query,
-      range,
+      range = DEFAULT_DATE_RANGE,
       symbol,
       tags
     }: GetHoldingsDto
@@ -501,7 +505,7 @@ export class PortfolioController {
       assetClasses,
       dataSource,
       groupBy,
-      range,
+      range = DEFAULT_DATE_RANGE,
       symbol,
       tags
     }: GetInvestmentsDto
@@ -610,7 +614,7 @@ export class PortfolioController {
       isRestrictedView(this.request.user) ||
       this.request.user.settings.settings.viewMode === 'ZEN'
     ) {
-      performanceInformation.chart = performanceInformation.chart.map(
+      performanceInformation.chart = (performanceInformation.chart ?? []).map(
         ({
           date,
           dividendInPercentageWithCurrencyEffect,
@@ -629,28 +633,19 @@ export class PortfolioController {
             netPerformanceInPercentageWithCurrencyEffect,
             timeWeightedPerformanceInPercentage,
             timeWeightedPerformanceInPercentageWithCurrencyEffect,
-            netWorthInPercentage:
-              performanceInformation.performance.currentNetWorth === 0
-                ? 0
-                : new Big(netWorth)
-                    .div(performanceInformation.performance.currentNetWorth)
-                    .toNumber(),
-            totalInvestment:
-              performanceInformation.performance.totalInvestment === 0
-                ? 0
-                : new Big(totalInvestment)
-                    .div(performanceInformation.performance.totalInvestment)
-                    .toNumber(),
-            valueInPercentage:
-              performanceInformation.performance.currentValueInBaseCurrency ===
-              0
-                ? 0
-                : new Big(value)
-                    .div(
-                      performanceInformation.performance
-                        .currentValueInBaseCurrency
-                    )
-                    .toNumber()
+            netWorthInPercentage: this.getPercentageOfTotal({
+              total: performanceInformation.performance.currentNetWorth ?? 0,
+              value: netWorth
+            }),
+            totalInvestment: this.getPercentageOfTotal({
+              total: performanceInformation.performance.totalInvestment,
+              value: totalInvestment
+            }),
+            valueInPercentage: this.getPercentageOfTotal({
+              value,
+              total:
+                performanceInformation.performance.currentValueInBaseCurrency
+            })
           };
         }
       );
@@ -676,7 +671,7 @@ export class PortfolioController {
       this.request.user.subscription?.type === SubscriptionType.Basic
     ) {
       performanceInformation.chart = nullifyValuesInObjects(
-        performanceInformation.chart,
+        performanceInformation.chart ?? [],
         [
           'dividendInBaseCurrency',
           'totalInvestment',
@@ -758,5 +753,19 @@ export class PortfolioController {
       userId,
       tags: data.tags
     });
+  }
+
+  private getPercentageOfTotal({
+    total,
+    value
+  }: {
+    total: number;
+    value?: number;
+  }) {
+    if (value === undefined) {
+      return undefined;
+    }
+
+    return total === 0 ? 0 : new Big(value).div(total).toNumber();
   }
 }

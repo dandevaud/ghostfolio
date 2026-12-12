@@ -118,9 +118,11 @@ export class XirrPortfolioCalculator extends RoiTwrPortfolioCalculator {
 
     const cashFlows: XirrCashFlow[] = [];
 
-    if (firstChartItem.valueWithCurrencyEffect > 0) {
+    const initialValue = firstChartItem.valueWithCurrencyEffect ?? 0;
+
+    if (initialValue > 0) {
       cashFlows.push({
-        amount: -firstChartItem.valueWithCurrencyEffect,
+        amount: -initialValue,
         date: parseDate(startDateString)
       });
     }
