@@ -99,13 +99,15 @@ import {
   endOfDay,
   format,
   isAfter,
+  isBefore,
   isSameMonth,
   isSameYear,
   parseISO,
+  min,
   set,
   startOfDay
 } from 'date-fns';
-import { groupBy, uniqBy } from 'lodash-es';
+import { groupBy, uniq, uniqBy } from 'lodash-es';
 
 import { PortfolioCalculatorExtended } from './calculator/portfolio-calculator-extended';
 import { PortfolioCalculatorFactory } from './calculator/portfolio-calculator.factory';
@@ -1259,7 +1261,7 @@ export class PortfolioService {
       subscriptionType: user.subscription?.type
     });
 
-    await portfolioCalculator.getSnapshot();
+    const { historicalData } = await portfolioCalculator.getSnapshot();
 
     const { endDate, startDate } = getIntervalFromDateRange({ dateRange });
 
@@ -1284,61 +1286,42 @@ export class PortfolioService {
       valueWithCurrencyEffect
     } = await portfolioCalculator.getPerformance(range);
 
+    const latestHistoricalDataItem = historicalData.at(-1);
+
+    const latestValues =
+      latestHistoricalDataItem &&
+      isBefore(parseDate(latestHistoricalDataItem.date), startDate)
+        ? latestHistoricalDataItem
+        : undefined;
+
     let groupedChart = chart;
-    let groupedNetPerformance = netPerformance ?? chart.at(-1)?.netPerformance;
-    let groupedNetPerformanceInPercentage = netPerformanceInPercentage;
-    let groupedNetPerformanceInPercentageWithCurrencyEffect =
-      netPerformanceInPercentageWithCurrencyEffect;
-    let groupedNetPerformanceWithCurrencyEffect =
+    const groupedNetPerformance =
+      netPerformance ?? chart.at(-1)?.netPerformance ?? 0;
+    const groupedNetPerformanceInPercentage = netPerformanceInPercentage ?? 0;
+    const groupedNetPerformanceInPercentageWithCurrencyEffect =
+      netPerformanceInPercentageWithCurrencyEffect ?? 0;
+    const groupedNetPerformanceWithCurrencyEffect =
       netPerformanceWithCurrencyEffect ??
-      chart.at(-1)?.netPerformanceWithCurrencyEffect;
+      chart.at(-1)?.netPerformanceWithCurrencyEffect ??
+      0;
+
+    const latestNetWorth = netWorth ?? latestValues?.netWorth ?? 0;
+    const latestValueWithCurrencyEffect =
+      valueWithCurrencyEffect ?? latestValues?.valueWithCurrencyEffect ?? 0;
+    const latestTotalInvestment =
+      totalInvestment ?? latestValues?.totalInvestment ?? 0;
+    const latestTotalInvestmentValueWithCurrencyEffect =
+      totalInvestmentValueWithCurrencyEffect ??
+      latestValues?.totalInvestmentValueWithCurrencyEffect ??
+      0;
 
     if (groupBy === 'year' && chart.length > 0) {
-      const overallStart = range.start;
-      const overallEnd = range.end;
-      const chartStart = parseDate(chart[0].date);
-      const firstYear = (
-        overallStart > chartStart ? overallStart : chartStart
-      ).getUTCFullYear();
-      const lastYear = overallEnd.getUTCFullYear();
-      const yearCharts: any[] = [];
-
-      for (let year = firstYear; year <= lastYear; year++) {
-        const yearEnd = endOfDay(parseDate(`${year}-12-31`));
-        const start =
-          year === firstYear
-            ? overallStart
-            : endOfDay(parseDate(`${year - 1}-12-31`));
-        const end = year === lastYear ? overallEnd : yearEnd;
-
-        const yearPerformance = await portfolioCalculator.getPerformance({
-          end,
-          start
-        });
-
-        if (!yearPerformance?.chart?.length) {
-          continue;
-        }
-
-        const lastYearChartItem = yearPerformance.chart.at(-1);
-
-        yearCharts.push({
-          date: `${year}-01-01`,
-          investmentValueWithCurrencyEffect:
-            lastYearChartItem.investmentValueWithCurrencyEffect ?? 0,
-          netPerformance: lastYearChartItem.netPerformance ?? 0
-        });
-      }
-
-      groupedChart = yearCharts as any;
-      groupedNetPerformance = yearCharts.reduce((sum, item) => {
-        return sum + (item.netPerformance ?? 0);
-      }, 0);
-      groupedNetPerformanceWithCurrencyEffect =
-        netPerformanceWithCurrencyEffect ?? groupedNetPerformance;
-      groupedNetPerformanceInPercentage = netPerformanceInPercentage ?? 0;
-      groupedNetPerformanceInPercentageWithCurrencyEffect =
-        netPerformanceInPercentageWithCurrencyEffect ?? 0;
+      groupedChart = (await this.getPerformanceByYear({
+        chartOfDateRange: chart,
+        endDate: range.end,
+        portfolioCalculator,
+        startDate: range.start
+      })) as any;
     }
 
     const lastChartItem = chart.at(-1) ?? {
@@ -1355,10 +1338,11 @@ export class PortfolioService {
         netPerformance: groupedNetPerformance,
         netPerformanceWithCurrencyEffect:
           groupedNetPerformanceWithCurrencyEffect,
-        totalInvestment,
-        totalInvestmentValueWithCurrencyEffect,
-        currentNetWorth: netWorth,
-        currentValueInBaseCurrency: valueWithCurrencyEffect,
+        totalInvestment: latestTotalInvestment,
+        totalInvestmentValueWithCurrencyEffect:
+          latestTotalInvestmentValueWithCurrencyEffect,
+        currentNetWorth: latestNetWorth,
+        currentValueInBaseCurrency: latestValueWithCurrencyEffect,
         dividendPercentageWithCurrencyEffect:
           lastChartItem.dividendInPercentageWithCurrencyEffect,
         netPerformancePercentage: groupedNetPerformanceInPercentage,
@@ -1366,6 +1350,54 @@ export class PortfolioService {
           groupedNetPerformanceInPercentageWithCurrencyEffect
       }
     };
+  }
+
+  private async getPerformanceByYear({
+    chartOfDateRange,
+    endDate,
+    portfolioCalculator,
+    startDate
+  }: {
+    chartOfDateRange: HistoricalDataItem[];
+    endDate: Date;
+    portfolioCalculator: PortfolioCalculatorExtended;
+    startDate: Date;
+  }): Promise<HistoricalDataItem[]> {
+    const chart: HistoricalDataItem[] = [];
+
+    const years = uniq(
+      chartOfDateRange.slice(1).map(({ date }) => {
+        return date.substring(0, 4);
+      })
+    );
+
+    for (const [index, year] of years.entries()) {
+      const { endDate: endDateOfYear, startDate: startDateOfYear } =
+        getIntervalFromDateRange({ dateRange: year });
+
+      const { chart: chartOfYear } = await portfolioCalculator.getPerformance({
+        end: min([endDate, endDateOfYear]),
+        start: index === 0 ? startDate : startDateOfYear
+      });
+
+      let investmentValueWithCurrencyEffect = new Big(0);
+
+      for (const historicalDataItem of chartOfYear.slice(1)) {
+        investmentValueWithCurrencyEffect =
+          investmentValueWithCurrencyEffect.plus(
+            historicalDataItem.investmentValueWithCurrencyEffect ?? 0
+          );
+      }
+
+      chart.push({
+        ...chartOfYear.at(-1),
+        date: `${year}-01-01`,
+        investmentValueWithCurrencyEffect:
+          investmentValueWithCurrencyEffect.toNumber()
+      });
+    }
+
+    return chart;
   }
 
   @LogPerformance
