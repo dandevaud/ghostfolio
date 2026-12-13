@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Renamed the performance calculation type `ROITWR` to `MWRTWR`
+- Changed `MWRTWR` to calculate the summary and holding returns as a non-annualized money-weighted return while keeping the performance chart time-weighted, and derived the currency performance from the non-currency-effect cash flows
 - Moved the tags in the overview tab of the account detail dialog from experimental to general availability
 - Migrated _Storybook_ from `@storybook/angular` to `@storybook/angular-vite` and removed `@angular-devkit/build-angular`
 - Hardened the validation of the request body in the endpoint to test the scraper configuration

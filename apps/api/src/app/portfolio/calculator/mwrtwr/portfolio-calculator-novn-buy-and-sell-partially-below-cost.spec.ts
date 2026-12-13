@@ -140,7 +140,7 @@ describe('PortfolioCalculator', () => {
 
     const portfolioCalculator = portfolioCalculatorFactory.createCalculator({
       activities,
-      calculationType: PerformanceCalculationType.ROITWR,
+      calculationType: PerformanceCalculationType.MWRTWR,
       currency: 'CHF',
       userId: userDummyData.id
     });
@@ -152,7 +152,9 @@ describe('PortfolioCalculator', () => {
     expect(position.investment.toNumber()).toEqual(100);
     expect(position.grossPerformance?.toNumber()).toEqual(-52.2);
     expect(position.netPerformance?.toNumber()).toEqual(-52.2);
-    expect(position.netPerformancePercentage?.toNumber()).toEqual(-0.261);
+    expect(position.netPerformancePercentage?.toNumber()).toEqual(
+      -0.2689483529280705
+    );
 
     const lastHistoricalDataItem = portfolioSnapshot.historicalData.at(-1);
 
@@ -162,7 +164,7 @@ describe('PortfolioCalculator', () => {
 
     expect(
       position.netPerformancePercentageWithCurrencyEffectMap.max.toNumber()
-    ).toEqual(-0.261);
+    ).toEqual(-0.2689483529280705);
   });
 
   it('does not report a performance percentage below -100 for a loss on a partial sell', async () => {
@@ -183,7 +185,7 @@ describe('PortfolioCalculator', () => {
 
     const portfolioCalculator = portfolioCalculatorFactory.createCalculator({
       activities,
-      calculationType: PerformanceCalculationType.ROITWR,
+      calculationType: PerformanceCalculationType.MWRTWR,
       currency: 'CHF',
       userId: userDummyData.id
     });
@@ -196,6 +198,6 @@ describe('PortfolioCalculator', () => {
       position.netPerformancePercentageWithCurrencyEffectMap.max.toNumber();
 
     expect(netPerformancePercentage).toBeGreaterThan(-1);
-    expect(netPerformancePercentage).toBeCloseTo(-0.8222, 4);
+    expect(netPerformancePercentage).toBeCloseTo(-0.8351, 4);
   });
 });

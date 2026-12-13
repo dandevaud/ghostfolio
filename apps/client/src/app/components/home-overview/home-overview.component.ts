@@ -19,6 +19,7 @@ import {
 import { hasPermission, permissions } from '@ghostfolio/common/permissions';
 import { internalRoutes } from '@ghostfolio/common/routes/routes';
 import { hasScope, scopes } from '@ghostfolio/common/scopes';
+import { PerformanceCalculationType } from '@ghostfolio/common/types/performance-calculation-type.type';
 import { GfHoldingsTableComponent } from '@ghostfolio/ui/holdings-table';
 import { GfLineChartComponent } from '@ghostfolio/ui/line-chart';
 import { DataService } from '@ghostfolio/ui/services';
@@ -210,12 +211,26 @@ export class GfHomeOverviewComponent implements OnInit {
         this.errors.set(errors ?? []);
         this.performance.set(performance);
 
+        const isTimeWeightedChart =
+          userSettings?.performanceCalculationType ===
+            PerformanceCalculationType.MWRTWR ||
+          userSettings?.performanceCalculationType ===
+            PerformanceCalculationType.XIRR;
+
         this.historicalDataItems.set(
           chart?.map(
-            ({ date, netPerformanceInPercentageWithCurrencyEffect }) => {
+            ({
+              date,
+              netPerformanceInPercentageWithCurrencyEffect,
+              timeWeightedPerformanceInPercentageWithCurrencyEffect
+            }) => {
+              const percentageInDecimal = isTimeWeightedChart
+                ? timeWeightedPerformanceInPercentageWithCurrencyEffect
+                : netPerformanceInPercentageWithCurrencyEffect;
+
               return {
                 date,
-                value: (netPerformanceInPercentageWithCurrencyEffect ?? 0) * 100
+                value: (percentageInDecimal ?? 0) * 100
               };
             }
           ) ?? null

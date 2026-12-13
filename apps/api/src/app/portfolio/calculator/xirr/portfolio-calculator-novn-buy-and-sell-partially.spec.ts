@@ -117,12 +117,12 @@ describe('PortfolioCalculator', () => {
       const xirrPortfolioCalculator = createCalculator(
         PerformanceCalculationType.XIRR
       );
-      const roitwrPortfolioCalculator = createCalculator(
-        PerformanceCalculationType.ROITWR
+      const mwrtwrPortfolioCalculator = createCalculator(
+        PerformanceCalculationType.MWRTWR
       );
 
       await xirrPortfolioCalculator.computeSnapshot();
-      await roitwrPortfolioCalculator.computeSnapshot();
+      await mwrtwrPortfolioCalculator.computeSnapshot();
 
       const { endDate, startDate } = getIntervalFromDateRange({
         dateRange: 'max'
@@ -133,7 +133,7 @@ describe('PortfolioCalculator', () => {
         start: startDate
       });
 
-      const roitwrPerformance = await roitwrPortfolioCalculator.getPerformance({
+      const mwrtwrPerformance = await mwrtwrPortfolioCalculator.getPerformance({
         end: endDate,
         start: startDate
       });
@@ -141,7 +141,7 @@ describe('PortfolioCalculator', () => {
       const periodReturn =
         xirrPerformance.netPerformanceInPercentageWithCurrencyEffect;
 
-      expect(xirrPerformance.chart).toEqual(roitwrPerformance.chart);
+      expect(xirrPerformance.chart).toEqual(mwrtwrPerformance.chart);
 
       expect(xirrPerformance.chart.at(-1)).toHaveProperty(
         'timeWeightedPerformanceInPercentageWithCurrencyEffect'

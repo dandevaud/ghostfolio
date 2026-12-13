@@ -1392,7 +1392,11 @@ export class PortfolioService {
       const { endDate: endDateOfYear, startDate: startDateOfYear } =
         getIntervalFromDateRange({ dateRange: year });
 
-      const { chart: chartOfYear } = await portfolioCalculator.getPerformance({
+      const {
+        chart: chartOfYear,
+        netPerformanceInPercentage,
+        netPerformanceInPercentageWithCurrencyEffect
+      } = await portfolioCalculator.getPerformance({
         end: min([endDate, endDateOfYear]),
         start: index === 0 ? startDate : startDateOfYear
       });
@@ -1410,7 +1414,9 @@ export class PortfolioService {
         ...chartOfYear.at(-1),
         date: `${year}-01-01`,
         investmentValueWithCurrencyEffect:
-          investmentValueWithCurrencyEffect.toNumber()
+          investmentValueWithCurrencyEffect.toNumber(),
+        netPerformanceInPercentage,
+        netPerformanceInPercentageWithCurrencyEffect
       });
     }
 

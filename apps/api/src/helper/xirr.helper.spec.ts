@@ -1,6 +1,6 @@
 import { addDays, addYears, differenceInDays } from 'date-fns';
 
-import { calculateXirr } from './xirr.helper';
+import { calculatePeriodIrr, calculateXirr } from './xirr.helper';
 
 const BASE_DATE = new Date('2022-01-01T00:00:00.000Z');
 
@@ -254,6 +254,68 @@ describe('xirr.helper', () => {
       ).toBeUndefined();
 
       expect(calculateXirr({ cashFlows: [] })).toBeUndefined();
+    });
+  });
+
+  describe('calculatePeriodIrr', () => {
+    it('should return the return of the period spanned by the cash flows', () => {
+      const rate = calculatePeriodIrr({
+        cashFlows: [
+          { amount: -100, date: BASE_DATE },
+          { amount: 121, date: addYears(BASE_DATE, 2) }
+        ]
+      });
+
+      expect(rate).toBeCloseTo(0.21, 10);
+    });
+
+    it('should equal a period-length xirr', () => {
+      const cashFlows = [
+        { amount: -100, date: BASE_DATE },
+        { amount: 110, date: addDays(BASE_DATE, 100) }
+      ];
+
+      expect(calculatePeriodIrr({ cashFlows })).toBeCloseTo(
+        calculateXirr({ cashFlows, dayCount: 100 })!,
+        10
+      );
+    });
+
+    it('should be the de-annualized xirr for the same cash flows', () => {
+      const cashFlows = [
+        { amount: -151.6, date: BASE_DATE },
+        { amount: 84.43, date: addDays(BASE_DATE, 7) },
+        { amount: 87.8, date: addDays(BASE_DATE, 10) }
+      ];
+
+      const annualizedRate = calculateXirr({ cashFlows })!;
+      const periodRate = calculatePeriodIrr({ cashFlows })!;
+
+      const days = differenceInDays(cashFlows.at(-1)!.date, cashFlows[0].date);
+
+      expect(periodRate).toBeCloseTo(
+        Math.pow(1 + annualizedRate, days / 365) - 1,
+        10
+      );
+    });
+
+    it('should return undefined for a zero-length period', () => {
+      expect(
+        calculatePeriodIrr({
+          cashFlows: [
+            { amount: -100, date: BASE_DATE },
+            { amount: 110, date: BASE_DATE }
+          ]
+        })
+      ).toBeUndefined();
+    });
+
+    it('should return undefined for a single cash flow', () => {
+      expect(
+        calculatePeriodIrr({
+          cashFlows: [{ amount: -100, date: BASE_DATE }]
+        })
+      ).toBeUndefined();
     });
   });
 });

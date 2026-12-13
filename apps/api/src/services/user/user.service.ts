@@ -371,6 +371,13 @@ export class UserService {
     if (!(user.settings.settings as UserSettings)?.performanceCalculationType) {
       (user.settings.settings as UserSettings).performanceCalculationType =
         PerformanceCalculationType.ROAI;
+    } else if (
+      ((user.settings.settings as UserSettings)
+        .performanceCalculationType as string) === 'ROITWR'
+    ) {
+      // Migrate the legacy calculation type
+      (user.settings.settings as UserSettings).performanceCalculationType =
+        PerformanceCalculationType.MWRTWR;
     }
 
     // Set default value for projected total amount

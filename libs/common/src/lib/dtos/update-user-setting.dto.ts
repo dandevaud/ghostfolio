@@ -109,7 +109,7 @@ export class UpdateUserSettingDto {
   @IsIn([
     PerformanceCalculationType.ROAI,
     PerformanceCalculationType.ROI,
-    PerformanceCalculationType.ROITWR,
+    PerformanceCalculationType.MWRTWR,
     PerformanceCalculationType.XIRR
   ])
   @IsOptional()
