@@ -4,13 +4,7 @@
       class="align-items-center d-flex flex-grow-1 h5 mb-0 py-2 text-truncate"
     >
       <span i18n
-        >Performance
-        {{
-          user()?.settings?.performanceCalculationType === 'MWRTWR' ||
-          user()?.settings?.performanceCalculationType === 'XIRR'
-            ? '(Time-Weighted)'
-            : ''
-        }}</span
+        >Performance {{ isTimeWeightedChart() ? '(Time-Weighted)' : '' }}</span
       >
       @if (user()?.subscription?.type === 'Basic') {
         <gf-premium-indicator class="ms-1" />

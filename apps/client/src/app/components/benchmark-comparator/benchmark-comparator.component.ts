@@ -1,3 +1,4 @@
+import { isTimeWeightedPerformanceChart } from '@ghostfolio/common/calculation-helper';
 import {
   getChartBorderColor,
   getChartElementsOptions,
@@ -23,6 +24,7 @@ import { GfPremiumIndicatorComponent } from '@ghostfolio/ui/premium-indicator';
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   type ElementRef,
   inject,
   input,
@@ -84,6 +86,12 @@ export class GfBenchmarkComparatorComponent implements OnChanges, OnDestroy {
   public readonly user = input<User>();
 
   public readonly benchmarkChanged = output<string>();
+
+  protected readonly isTimeWeightedChart = computed(() => {
+    return isTimeWeightedPerformanceChart(
+      this.user()?.settings?.performanceCalculationType
+    );
+  });
 
   protected chart?: Chart<'line'>;
   protected hasPermissionToAccessAdminControl: boolean;

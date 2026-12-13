@@ -22,6 +22,22 @@ import { PerformanceCalculationType } from '@ghostfolio/common/types/performance
 
 import { differenceInDays } from 'date-fns';
 
+function getNetPresentValue({
+  cashFlows,
+  rate
+}: {
+  cashFlows: { amount: number; date: Date }[];
+  rate: number;
+}) {
+  const baseDate = cashFlows[0].date;
+
+  return cashFlows.reduce((sum, { amount, date }) => {
+    const years = differenceInDays(date, baseDate) / 365;
+
+    return sum + amount / Math.pow(1 + rate, years);
+  }, 0);
+}
+
 jest.mock('@ghostfolio/api/app/portfolio/current-rate.service', () => {
   return {
     // eslint-disable-next-line @typescript-eslint/naming-convention
@@ -155,15 +171,10 @@ describe('PortfolioCalculator', () => {
         { amount: 87.8, date: parseDate('2022-04-11') }
       ];
 
-      const firstDate = cashFlows[0].date;
-
-      const netPresentValue = cashFlows.reduce((sum, { amount, date }) => {
-        const years = differenceInDays(date, firstDate) / 365;
-
-        return sum + amount / Math.pow(1 + periodReturn, years);
-      }, 0);
-
-      expect(netPresentValue).toBeCloseTo(0, 8);
+      expect(getNetPresentValue({ cashFlows, rate: periodReturn })).toBeCloseTo(
+        0,
+        8
+      );
 
       expect(periodReturn).toBeGreaterThan(1);
 
@@ -193,17 +204,12 @@ describe('PortfolioCalculator', () => {
         }
       ];
 
-      const netPresentValueOfDateRange = cashFlowsOfDateRange.reduce(
-        (sum, { amount, date }) => {
-          const years =
-            differenceInDays(date, cashFlowsOfDateRange[0].date) / 365;
-
-          return sum + amount / Math.pow(1 + periodReturnOfDateRange, years);
-        },
-        0
-      );
-
-      expect(netPresentValueOfDateRange).toBeCloseTo(0, 8);
+      expect(
+        getNetPresentValue({
+          cashFlows: cashFlowsOfDateRange,
+          rate: periodReturnOfDateRange
+        })
+      ).toBeCloseTo(0, 8);
 
       expect(periodReturnOfDateRange).toBeGreaterThan(0);
 
@@ -232,16 +238,12 @@ describe('PortfolioCalculator', () => {
         { amount: 87.8, date: parseDate('2022-04-11') }
       ];
 
-      const holdingNetPresentValue = holdingCashFlows.reduce(
-        (sum, { amount, date }) => {
-          const years = differenceInDays(date, holdingCashFlows[0].date) / 365;
-
-          return sum + amount / Math.pow(1 + holdingPeriodReturn, years);
-        },
-        0
-      );
-
-      expect(holdingNetPresentValue).toBeCloseTo(0, 8);
+      expect(
+        getNetPresentValue({
+          cashFlows: holdingCashFlows,
+          rate: holdingPeriodReturn
+        })
+      ).toBeCloseTo(0, 8);
     });
 
     it('uses the holding period of a holding which starts later than the portfolio', async () => {

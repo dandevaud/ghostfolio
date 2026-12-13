@@ -24,6 +24,23 @@ import { Big } from 'big.js';
 import { differenceInDays } from 'date-fns';
 import { join } from 'path';
 
+function getNetPresentValue({
+  cashFlows,
+  rate
+}: {
+  cashFlows: { amount: number; date: Date }[];
+  rate: number;
+}) {
+  const baseDate = cashFlows[0].date;
+  const days = differenceInDays(cashFlows.at(-1)!.date, baseDate);
+
+  return cashFlows.reduce((sum, { amount, date }) => {
+    const exponent = differenceInDays(date, baseDate) / days;
+
+    return sum + amount / Math.pow(1 + rate, exponent);
+  }, 0);
+}
+
 jest.mock('@ghostfolio/api/app/portfolio/current-rate.service', () => {
   return {
     // eslint-disable-next-line @typescript-eslint/naming-convention
@@ -250,15 +267,10 @@ describe('PortfolioCalculator', () => {
         { amount: 87.8, date: parseDate('2022-04-11') }
       ];
 
-      const days = differenceInDays(cashFlows.at(-1)!.date, cashFlows[0].date);
-
-      const netPresentValue = cashFlows.reduce((sum, { amount, date }) => {
-        const exponent = differenceInDays(date, cashFlows[0].date) / days;
-
-        return sum + amount / Math.pow(1 + periodReturn, exponent);
-      }, 0);
-
-      expect(netPresentValue).toBeCloseTo(0, 8);
+      expect(getNetPresentValue({ cashFlows, rate: periodReturn })).toBeCloseTo(
+        0,
+        8
+      );
 
       expect(performance.chart.at(-1)).toHaveProperty(
         'timeWeightedPerformanceInPercentageWithCurrencyEffect'
@@ -287,23 +299,12 @@ describe('PortfolioCalculator', () => {
         }
       ];
 
-      const daysOfDateRange = differenceInDays(
-        cashFlowsOfDateRange.at(-1)!.date,
-        cashFlowsOfDateRange[0].date
-      );
-
-      const netPresentValueOfDateRange = cashFlowsOfDateRange.reduce(
-        (sum, { amount, date }) => {
-          const exponent =
-            differenceInDays(date, cashFlowsOfDateRange[0].date) /
-            daysOfDateRange;
-
-          return sum + amount / Math.pow(1 + periodReturnOfDateRange, exponent);
-        },
-        0
-      );
-
-      expect(netPresentValueOfDateRange).toBeCloseTo(0, 8);
+      expect(
+        getNetPresentValue({
+          cashFlows: cashFlowsOfDateRange,
+          rate: periodReturnOfDateRange
+        })
+      ).toBeCloseTo(0, 8);
 
       expect(periodReturnOfDateRange).not.toEqual(periodReturn);
     });

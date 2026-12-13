@@ -2,6 +2,7 @@ import { GfPortfolioPerformanceComponent } from '@ghostfolio/client/components/p
 import { LayoutService } from '@ghostfolio/client/core/layout.service';
 import { ImpersonationStorageService } from '@ghostfolio/client/services/impersonation-storage.service';
 import { UserService } from '@ghostfolio/client/services/user/user.service';
+import { isTimeWeightedPerformanceChart } from '@ghostfolio/common/calculation-helper';
 import {
   DEFAULT_CURRENCY,
   DEFAULT_DATE_RANGE,
@@ -19,7 +20,6 @@ import {
 import { hasPermission, permissions } from '@ghostfolio/common/permissions';
 import { internalRoutes } from '@ghostfolio/common/routes/routes';
 import { hasScope, scopes } from '@ghostfolio/common/scopes';
-import { PerformanceCalculationType } from '@ghostfolio/common/types/performance-calculation-type.type';
 import { GfHoldingsTableComponent } from '@ghostfolio/ui/holdings-table';
 import { GfLineChartComponent } from '@ghostfolio/ui/line-chart';
 import { DataService } from '@ghostfolio/ui/services';
@@ -211,11 +211,9 @@ export class GfHomeOverviewComponent implements OnInit {
         this.errors.set(errors ?? []);
         this.performance.set(performance);
 
-        const isTimeWeightedChart =
-          userSettings?.performanceCalculationType ===
-            PerformanceCalculationType.MWRTWR ||
-          userSettings?.performanceCalculationType ===
-            PerformanceCalculationType.XIRR;
+        const isTimeWeightedChart = isTimeWeightedPerformanceChart(
+          userSettings?.performanceCalculationType
+        );
 
         this.historicalDataItems.set(
           chart?.map(

@@ -1143,7 +1143,7 @@ export abstract class PortfolioCalculatorExtended extends PortfolioCalculator {
       currentValues,
       currentValuesWithCurrencyEffect,
       dividendValuesWithCurrencyEffect,
-      initialValue: initialValue,
+      initialValue,
       investmentValuesAccumulated,
       investmentValuesAccumulatedWithCurrencyEffect,
       investmentValuesWithCurrencyEffect,

@@ -1,5 +1,6 @@
 import { GfBenchmarkComparatorComponent } from '@ghostfolio/client/components/benchmark-comparator/benchmark-comparator.component';
 import { UserService } from '@ghostfolio/client/services/user/user.service';
+import { isTimeWeightedPerformanceChart } from '@ghostfolio/common/calculation-helper';
 import {
   DEFAULT_DATE_RANGE,
   NUMERICAL_PRECISION_THRESHOLD_6_FIGURES
@@ -396,13 +397,11 @@ export class GfAnalysisPageComponent implements OnInit {
 
           this.performanceDataItemsInPercentage.push({
             date,
-            value:
-              this.user?.settings?.performanceCalculationType ===
-                PerformanceCalculationType.MWRTWR ||
-              this.user?.settings?.performanceCalculationType ===
-                PerformanceCalculationType.XIRR
-                ? (timeWeightedPerformanceInPercentageWithCurrencyEffect ?? 0)
-                : (netPerformanceInPercentageWithCurrencyEffect ?? 0)
+            value: isTimeWeightedPerformanceChart(
+              this.user?.settings?.performanceCalculationType
+            )
+              ? (timeWeightedPerformanceInPercentageWithCurrencyEffect ?? 0)
+              : (netPerformanceInPercentageWithCurrencyEffect ?? 0)
           });
         }
 

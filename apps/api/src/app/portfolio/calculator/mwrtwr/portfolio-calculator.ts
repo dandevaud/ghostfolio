@@ -1,5 +1,6 @@
 import { PortfolioCalculatorExtended } from '@ghostfolio/api/app/portfolio/calculator/portfolio-calculator-extended';
 import { AccumulatedValues } from '@ghostfolio/api/app/portfolio/interfaces/accumulated-values.interface';
+import { DateRangeInterval } from '@ghostfolio/api/app/portfolio/interfaces/date-range-interval.interface';
 import { HoldingPerformanceValuation } from '@ghostfolio/api/app/portfolio/interfaces/holding-performance-valuation.interface';
 import { HoldingPerformance } from '@ghostfolio/api/app/portfolio/interfaces/holding-performance.interface';
 import { InvestedCapital } from '@ghostfolio/api/app/portfolio/interfaces/invested-capital.interface';
@@ -53,7 +54,7 @@ export class MwrTwrPortfolioCalculator extends PortfolioCalculatorExtended {
     const {
       netPerformanceInPercentage,
       netPerformanceInPercentageWithCurrencyEffect
-    } = await this.getPeriodReturns({ chart: performance.chart });
+    } = await this.getMoneyWeightedReturns({ chart: performance.chart });
 
     return {
       ...performance,
@@ -307,9 +308,9 @@ export class MwrTwrPortfolioCalculator extends PortfolioCalculatorExtended {
               ] ?? this.ZERO)
         ) ?? this.ZERO;
 
-      let investmentBasis = this.getCurrentValueWithCurrencyEffectAtDate({
-        currentValuesWithCurrencyEffect,
-        dateString: startDateString
+      let investmentBasis = this.getValueAtDate({
+        dateString: startDateString,
+        values: currentValuesWithCurrencyEffect
       });
 
       for (const item of items) {
@@ -346,52 +347,18 @@ export class MwrTwrPortfolioCalculator extends PortfolioCalculatorExtended {
       netPerformancePercentageWithCurrencyEffectMap
     });
 
-    const moneyWeightedReturnByDateRange: {
-      [key: DateRange]: Big;
-    } = {};
-
-    const assetReturnFallback = result.netPerformancePercentage;
-
-    let assetReturn: Big | undefined;
-
-    for (const { dateRange, endDateString, startDateString } of dateRanges) {
-      const periodReturn = this.getPeriodReturnOfHolding({
+    const { assetReturn, moneyWeightedReturnByDateRange } =
+      this.getMoneyWeightedReturnsOfHolding({
         activities,
-        currentValues: currentValuesWithCurrencyEffect,
-        endDateString,
+        assetReturnFallback: result.netPerformancePercentage,
+        currentValues,
+        currentValuesWithCurrencyEffect,
+        dateRanges,
         exchangeRates,
-        startDateString,
-        withCurrencyEffect: true
+        netPerformancePercentageWithCurrencyEffectMap
       });
 
-      moneyWeightedReturnByDateRange[dateRange] =
-        periodReturn === undefined
-          ? this.isAnnualized()
-            ? this.ZERO
-            : (netPerformancePercentageWithCurrencyEffectMap[dateRange] ??
-              this.ZERO)
-          : new Big(periodReturn);
-
-      if (dateRange === 'max') {
-        const assetPeriodReturn = this.getPeriodReturnOfHolding({
-          activities,
-          currentValues,
-          endDateString,
-          exchangeRates,
-          startDateString,
-          withCurrencyEffect: false
-        });
-
-        assetReturn =
-          assetPeriodReturn === undefined
-            ? this.isAnnualized()
-              ? this.ZERO
-              : assetReturnFallback
-            : new Big(assetPeriodReturn);
-      }
-    }
-
-    result.netPerformancePercentage = assetReturn ?? this.ZERO;
+    result.netPerformancePercentage = assetReturn;
     result.netPerformancePercentageWithCurrencyEffectMap =
       moneyWeightedReturnByDateRange;
 
@@ -406,13 +373,15 @@ export class MwrTwrPortfolioCalculator extends PortfolioCalculatorExtended {
     return PerformanceCalculationType.MWRTWR;
   }
 
-  private calculateReturn(cashFlows: XirrCashFlow[]): number | undefined {
+  private calculateMoneyWeightedReturn(
+    cashFlows: XirrCashFlow[]
+  ): number | undefined {
     return this.isAnnualized()
       ? calculateXirr({ cashFlows })
       : calculatePeriodIrr({ cashFlows });
   }
 
-  private async getPeriodReturns({
+  private async getMoneyWeightedReturns({
     chart
   }: {
     chart: HistoricalDataItem[];
@@ -434,143 +403,189 @@ export class MwrTwrPortfolioCalculator extends PortfolioCalculatorExtended {
       return {};
     }
 
-    const startDate = parseDate(startDateString)!;
-    const endDate = parseDate(endDateString)!;
+    const activitiesInRange = this.getCashFlowActivitiesInRange({
+      endDateString,
+      startDateString
+    });
+
+    const { currentExchangeRatesByCurrency, exchangeRatesByCurrency } =
+      await this.getExchangeRatesForActivities({
+        activities: activitiesInRange,
+        endDate: parseDate(endDateString)!,
+        startDate: parseDate(startDateString)!
+      });
+
     const todayDateString = format(new Date(), DATE_FORMAT);
 
     const assetCashFlows: XirrCashFlow[] = [];
     const cashFlowsWithCurrencyEffect: XirrCashFlow[] = [];
 
-    const initialValue = firstChartItem.value ?? 0;
+    this.addCashFlow({
+      amount: -(firstChartItem.value ?? 0),
+      cashFlows: assetCashFlows,
+      dateString: startDateString
+    });
 
-    if (initialValue > 0) {
-      assetCashFlows.push({ amount: -initialValue, date: startDate });
-    }
+    this.addCashFlow({
+      amount: -(firstChartItem.valueWithCurrencyEffect ?? 0),
+      cashFlows: cashFlowsWithCurrencyEffect,
+      dateString: startDateString
+    });
 
-    const initialValueWithCurrencyEffect =
-      firstChartItem.valueWithCurrencyEffect ?? 0;
+    for (const activity of activitiesInRange) {
+      const fromCurrency = activity.assetProfile.currency!;
 
-    if (initialValueWithCurrencyEffect > 0) {
-      cashFlowsWithCurrencyEffect.push({
-        amount: -initialValueWithCurrencyEffect,
-        date: startDate
+      const exchangeRate = this.getExchangeRateForDate({
+        dateString: activity.date,
+        exchangeRatesByCurrency,
+        fromCurrency
+      });
+
+      const currentExchangeRate = this.getExchangeRateForDate({
+        dateString: todayDateString,
+        exchangeRatesByCurrency: currentExchangeRatesByCurrency,
+        fromCurrency
+      });
+
+      this.addCashFlow({
+        amount: this.getCashFlowAmount({
+          activity,
+          exchangeRate,
+          feeInBaseCurrency: activity.feeInBaseCurrency.toNumber()
+        }),
+        cashFlows: cashFlowsWithCurrencyEffect,
+        dateString: activity.date
+      });
+
+      this.addCashFlow({
+        amount: this.getCashFlowAmount({
+          activity,
+          exchangeRate: currentExchangeRate,
+          feeInBaseCurrency: activity.fee.mul(currentExchangeRate).toNumber()
+        }),
+        cashFlows: assetCashFlows,
+        dateString: activity.date
       });
     }
 
-    const activitiesInRange = this.activities.filter(({ date, type }) => {
+    this.addCashFlow({
+      amount: lastChartItem.value ?? 0,
+      cashFlows: assetCashFlows,
+      dateString: endDateString
+    });
+
+    this.addCashFlow({
+      amount: lastChartItem.valueWithCurrencyEffect ?? 0,
+      cashFlows: cashFlowsWithCurrencyEffect,
+      dateString: endDateString
+    });
+
+    return {
+      netPerformanceInPercentage:
+        this.calculateMoneyWeightedReturn(assetCashFlows),
+      netPerformanceInPercentageWithCurrencyEffect:
+        this.calculateMoneyWeightedReturn(cashFlowsWithCurrencyEffect)
+    };
+  }
+
+  private getCashFlowActivitiesInRange({
+    endDateString,
+    startDateString
+  }: {
+    endDateString: string;
+    startDateString: string;
+  }) {
+    return this.activities.filter(({ date, type }) => {
       return (
         date > startDateString &&
         date <= endDateString &&
         MwrTwrPortfolioCalculator.CASH_FLOW_ACTIVITY_TYPES.has(type)
       );
     });
+  }
 
-    if (activitiesInRange.length > 0) {
-      const foreignCurrencies = Array.from(
-        new Set(
-          activitiesInRange
-            .map(({ assetProfile }) => {
-              return assetProfile.currency;
-            })
-            .filter((currency): currency is string => {
-              return currency !== undefined && currency !== this.currency;
-            })
-        )
-      );
-
-      let exchangeRatesByCurrency: ExchangeRatesByCurrency = {};
-      let currentExchangeRatesByCurrency: ExchangeRatesByCurrency = {};
-
-      if (foreignCurrencies.length > 0) {
-        exchangeRatesByCurrency =
-          await this.exchangeRateDataService.getExchangeRatesByCurrency({
-            currencies: foreignCurrencies,
-            endDate,
-            startDate,
-            targetCurrency: this.currency
-          });
-
-        currentExchangeRatesByCurrency =
-          await this.exchangeRateDataService.getExchangeRatesByCurrency({
-            currencies: foreignCurrencies,
-            endDate: endOfDay(new Date()),
-            startDate: subDays(new Date(), 30),
-            targetCurrency: this.currency
-          });
-      }
-
-      for (const activity of activitiesInRange) {
-        const fromCurrency = activity.assetProfile.currency!;
-
-        const exchangeRate = this.getExchangeRateForDate({
-          dateString: activity.date,
-          exchangeRatesByCurrency,
-          fromCurrency
-        });
-
-        const currentExchangeRate = this.getExchangeRateForDate({
-          dateString: todayDateString,
-          exchangeRatesByCurrency: currentExchangeRatesByCurrency,
-          fromCurrency
-        });
-
-        const amount = activity.quantity.mul(activity.unitPrice).toNumber();
-
-        let cashFlowAmount = 0;
-
-        if (activity.type === 'BUY' || activity.type === 'STAKE') {
-          cashFlowAmount = -amount;
-        } else if (activity.type === 'DIVIDEND' || activity.type === 'SELL') {
-          cashFlowAmount = amount;
-        }
-
-        const cashFlowDate = parseDate(activity.date)!;
-
-        const cashFlowAmountWithCurrencyEffect =
-          cashFlowAmount * exchangeRate - activity.feeInBaseCurrency.toNumber();
-
-        if (cashFlowAmountWithCurrencyEffect !== 0) {
-          cashFlowsWithCurrencyEffect.push({
-            amount: cashFlowAmountWithCurrencyEffect,
-            date: cashFlowDate
-          });
-        }
-
-        const assetCashFlowAmount =
-          cashFlowAmount * currentExchangeRate -
-          activity.fee.toNumber() * currentExchangeRate;
-
-        if (assetCashFlowAmount !== 0) {
-          assetCashFlows.push({
-            amount: assetCashFlowAmount,
-            date: cashFlowDate
-          });
-        }
-      }
-    }
-
-    const lastValue = lastChartItem.value ?? 0;
-
-    if (lastValue > 0) {
-      assetCashFlows.push({ amount: lastValue, date: endDate });
-    }
-
-    const lastValueWithCurrencyEffect =
-      lastChartItem.valueWithCurrencyEffect ?? 0;
-
-    if (lastValueWithCurrencyEffect > 0) {
-      cashFlowsWithCurrencyEffect.push({
-        amount: lastValueWithCurrencyEffect,
-        date: endDate
-      });
-    }
-
-    return {
-      netPerformanceInPercentage: this.calculateReturn(assetCashFlows),
-      netPerformanceInPercentageWithCurrencyEffect: this.calculateReturn(
-        cashFlowsWithCurrencyEffect
+  private async getExchangeRatesForActivities({
+    activities,
+    endDate,
+    startDate
+  }: {
+    activities: PortfolioCalculatorActivityItem[];
+    endDate: Date;
+    startDate: Date;
+  }): Promise<{
+    currentExchangeRatesByCurrency: ExchangeRatesByCurrency;
+    exchangeRatesByCurrency: ExchangeRatesByCurrency;
+  }> {
+    const foreignCurrencies = Array.from(
+      new Set(
+        activities
+          .map(({ assetProfile }) => {
+            return assetProfile.currency;
+          })
+          .filter((currency): currency is string => {
+            return currency !== undefined && currency !== this.currency;
+          })
       )
-    };
+    );
+
+    if (foreignCurrencies.length === 0) {
+      return {
+        currentExchangeRatesByCurrency: {},
+        exchangeRatesByCurrency: {}
+      };
+    }
+
+    const [exchangeRatesByCurrency, currentExchangeRatesByCurrency] =
+      await Promise.all([
+        this.exchangeRateDataService.getExchangeRatesByCurrency({
+          currencies: foreignCurrencies,
+          endDate,
+          startDate,
+          targetCurrency: this.currency
+        }),
+        this.exchangeRateDataService.getExchangeRatesByCurrency({
+          currencies: foreignCurrencies,
+          endDate: endOfDay(new Date()),
+          startDate: subDays(new Date(), 30),
+          targetCurrency: this.currency
+        })
+      ]);
+
+    return { currentExchangeRatesByCurrency, exchangeRatesByCurrency };
+  }
+
+  private addCashFlow({
+    amount,
+    cashFlows,
+    dateString
+  }: {
+    amount: number;
+    cashFlows: XirrCashFlow[];
+    dateString: string;
+  }) {
+    if (amount !== 0) {
+      cashFlows.push({ amount, date: parseDate(dateString)! });
+    }
+  }
+
+  private getCashFlowAmount({
+    activity,
+    exchangeRate,
+    feeInBaseCurrency
+  }: {
+    activity: PortfolioCalculatorActivityItem;
+    exchangeRate: number;
+    feeInBaseCurrency: number;
+  }): number {
+    const amount = activity.quantity
+      .mul(activity.unitPrice)
+      .mul(exchangeRate)
+      .toNumber();
+
+    const cashFlowAmount =
+      activity.type === 'BUY' || activity.type === 'STAKE' ? -amount : amount;
+
+    return cashFlowAmount - feeInBaseCurrency;
   }
 
   private getExchangeRateForDate({
@@ -586,10 +601,24 @@ export class MwrTwrPortfolioCalculator extends PortfolioCalculatorExtended {
       return 1;
     }
 
-    const exchangeRates =
-      exchangeRatesByCurrency[`${fromCurrency}${this.currency}`] ?? {};
+    return this.getNearestExchangeRate({
+      dateString,
+      exchangeRates: exchangeRatesByCurrency[`${fromCurrency}${this.currency}`]
+    });
+  }
 
-    if (exchangeRates[dateString]) {
+  private getNearestExchangeRate({
+    dateString,
+    exchangeRates
+  }: {
+    dateString: string;
+    exchangeRates: { [dateString: string]: number } | undefined;
+  }): number {
+    if (!exchangeRates) {
+      return 1;
+    }
+
+    if (exchangeRates[dateString] !== undefined) {
       return exchangeRates[dateString];
     }
 
@@ -604,7 +633,7 @@ export class MwrTwrPortfolioCalculator extends PortfolioCalculatorExtended {
     return sortedDates.length > 0 ? exchangeRates[sortedDates[0]] : 1;
   }
 
-  private getPeriodReturnOfHolding({
+  private getMoneyWeightedReturnOfHolding({
     activities,
     currentValues,
     endDateString,
@@ -622,7 +651,7 @@ export class MwrTwrPortfolioCalculator extends PortfolioCalculatorExtended {
     const cashFlows: XirrCashFlow[] = [];
     const currentDateString = format(new Date(), DATE_FORMAT);
 
-    const valueAtStartDate = this.getValueOfHoldingAtDate({
+    const valueAtStartDate = this.getValueAtDate({
       dateString: startDateString,
       values: currentValues
     });
@@ -644,32 +673,23 @@ export class MwrTwrPortfolioCalculator extends PortfolioCalculatorExtended {
         continue;
       }
 
-      const exchangeRate = this.getExchangeRateOfHolding({
+      const exchangeRate = this.getNearestExchangeRate({
         dateString: withCurrencyEffect ? activity.date : currentDateString,
         exchangeRates
       });
 
-      const amount = activity.quantity
-        .mul(activity.unitPrice)
-        .mul(exchangeRate)
-        .toNumber();
-
-      const fee = activity.fee.mul(exchangeRate).toNumber();
-
-      let cashFlowAmount =
-        activity.type === 'BUY' || activity.type === 'STAKE' ? -amount : amount;
-
-      cashFlowAmount -= fee;
-
-      if (cashFlowAmount !== 0) {
-        cashFlows.push({
-          amount: cashFlowAmount,
-          date: parseDate(activity.date)!
-        });
-      }
+      this.addCashFlow({
+        amount: this.getCashFlowAmount({
+          activity,
+          exchangeRate,
+          feeInBaseCurrency: activity.fee.mul(exchangeRate).toNumber()
+        }),
+        cashFlows,
+        dateString: activity.date
+      });
     }
 
-    const valueAtEndDate = this.getValueOfHoldingAtDate({
+    const valueAtEndDate = this.getValueAtDate({
       dateString: endDateString,
       values: currentValues
     });
@@ -681,42 +701,83 @@ export class MwrTwrPortfolioCalculator extends PortfolioCalculatorExtended {
       });
     }
 
-    return this.calculateReturn(cashFlows);
+    return this.calculateMoneyWeightedReturn(cashFlows);
   }
 
-  private getExchangeRateOfHolding({
-    dateString,
-    exchangeRates
+  private getMoneyWeightedReturnsOfHolding({
+    activities,
+    assetReturnFallback,
+    currentValues,
+    currentValuesWithCurrencyEffect,
+    dateRanges,
+    exchangeRates,
+    netPerformancePercentageWithCurrencyEffectMap
   }: {
-    dateString: string;
+    activities: PortfolioCalculatorActivityItem[];
+    assetReturnFallback: Big;
+    currentValues: { [date: string]: Big };
+    currentValuesWithCurrencyEffect: { [date: string]: Big };
+    dateRanges: DateRangeInterval[];
     exchangeRates: { [dateString: string]: number };
-  }) {
-    if (!exchangeRates) {
-      return 1;
-    }
+    netPerformancePercentageWithCurrencyEffectMap: { [key: DateRange]: Big };
+  }): {
+    assetReturn: Big;
+    moneyWeightedReturnByDateRange: { [key: DateRange]: Big };
+  } {
+    const moneyWeightedReturnByDateRange: { [key: DateRange]: Big } = {};
 
-    if (exchangeRates[dateString] !== undefined) {
-      return exchangeRates[dateString];
-    }
+    let assetReturn: Big | undefined;
 
-    const sortedDates = Object.keys(exchangeRates).sort();
+    for (const { dateRange, endDateString, startDateString } of dateRanges) {
+      const withCurrencyEffectReturn = this.getMoneyWeightedReturnOfHolding({
+        activities,
+        currentValues: currentValuesWithCurrencyEffect,
+        endDateString,
+        exchangeRates,
+        startDateString,
+        withCurrencyEffect: true
+      });
 
-    for (let i = sortedDates.length - 1; i >= 0; i -= 1) {
-      if (sortedDates[i] <= dateString) {
-        return exchangeRates[sortedDates[i]];
+      moneyWeightedReturnByDateRange[dateRange] =
+        withCurrencyEffectReturn === undefined
+          ? this.isAnnualized()
+            ? this.ZERO
+            : (netPerformancePercentageWithCurrencyEffectMap[dateRange] ??
+              this.ZERO)
+          : new Big(withCurrencyEffectReturn);
+
+      if (dateRange === 'max') {
+        const assetReturnOfHolding = this.getMoneyWeightedReturnOfHolding({
+          activities,
+          currentValues,
+          endDateString,
+          exchangeRates,
+          startDateString,
+          withCurrencyEffect: false
+        });
+
+        assetReturn =
+          assetReturnOfHolding === undefined
+            ? this.isAnnualized()
+              ? this.ZERO
+              : assetReturnFallback
+            : new Big(assetReturnOfHolding);
       }
     }
 
-    return sortedDates.length > 0 ? exchangeRates[sortedDates[0]] : 1;
+    return {
+      assetReturn: assetReturn ?? this.ZERO,
+      moneyWeightedReturnByDateRange
+    };
   }
 
-  private getValueOfHoldingAtDate({
-    values,
-    dateString
+  private getValueAtDate({
+    dateString,
+    values
   }: {
-    values: { [date: string]: Big };
     dateString: string;
-  }) {
+    values: { [date: string]: Big };
+  }): Big {
     const latestDate = Object.keys(values)
       .filter((date) => {
         return date <= dateString;
@@ -871,23 +932,6 @@ export class MwrTwrPortfolioCalculator extends PortfolioCalculatorExtended {
     };
   }
 
-  private getCurrentValueWithCurrencyEffectAtDate({
-    currentValuesWithCurrencyEffect,
-    dateString
-  }: {
-    currentValuesWithCurrencyEffect: { [date: string]: Big };
-    dateString: string;
-  }): Big {
-    const latestDate = Object.keys(currentValuesWithCurrencyEffect)
-      .filter((date) => date <= dateString)
-      .sort()
-      .at(-1);
-
-    return latestDate
-      ? (currentValuesWithCurrencyEffect[latestDate] ?? this.ZERO)
-      : this.ZERO;
-  }
-
   private getInvestmentChangeOfSellTransaction({
     activity,
     totalInvestment,
@@ -903,6 +947,7 @@ export class MwrTwrPortfolioCalculator extends PortfolioCalculatorExtended {
   }
 
   protected override getHoldingPerformanceWithInvestedCapital({
+    daysInMarket,
     holdingPerformance,
     investedCapital,
     investedCapitalValues,
@@ -946,6 +991,17 @@ export class MwrTwrPortfolioCalculator extends PortfolioCalculatorExtended {
     result.averageInvestment = investedCapital;
     result.averageInvestmentWithCurrencyEffect =
       investedCapitalWithCurrencyEffect;
+    result.dividendYieldPercent = this.getDividendYieldPercent({
+      daysInMarket,
+      dividendInBaseCurrency: result.totalDividendInBaseCurrency,
+      investedCapital
+    });
+    result.dividendYieldPercentWithCurrencyEffect =
+      this.getDividendYieldPercent({
+        daysInMarket,
+        dividendInBaseCurrency: result.totalDividendInBaseCurrency,
+        investedCapital: investedCapitalWithCurrencyEffect
+      });
     result.netPerformancePercentage = investedCapital.gt(0)
       ? result.netPerformance.div(investedCapital)
       : this.ZERO;

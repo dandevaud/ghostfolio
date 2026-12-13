@@ -16,6 +16,16 @@ import { isFinite, isNumber } from 'lodash-es';
 
 import { resetHours } from './helper';
 import { DateRange } from './types';
+import { PerformanceCalculationType } from './types/performance-calculation-type.type';
+
+export function isTimeWeightedPerformanceChart(
+  calculationType?: PerformanceCalculationType
+): boolean {
+  return (
+    calculationType === PerformanceCalculationType.MWRTWR ||
+    calculationType === PerformanceCalculationType.XIRR
+  );
+}
 
 export function getAnnualizedPerformancePercent({
   daysInMarket,

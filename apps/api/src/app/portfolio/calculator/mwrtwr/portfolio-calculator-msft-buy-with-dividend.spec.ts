@@ -170,6 +170,10 @@ describe('PortfolioCalculator', () => {
             dataSource: 'YAHOO',
             dividend: new Big('0.62'),
             dividendInBaseCurrency: new Big('0.62'),
+            dividendYieldPercent: new Big('0.001144362748184'),
+            dividendYieldPercentWithCurrencyEffect: new Big(
+              '0.001144362748184'
+            ),
             fee: new Big('19'),
             grossPerformance: new Big('33.87'),
             grossPerformancePercentage: new Big('0.11343693482483756447'),

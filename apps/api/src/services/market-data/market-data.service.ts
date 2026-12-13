@@ -243,14 +243,16 @@ export class MarketDataService {
     where: Prisma.MarketDataWhereUniqueInput;
   }): Promise<MarketData> {
     const { data, where } = params;
+    const { dataSource, date, symbol } = where.dataSource_symbol_date!;
+
     return this.prismaService.marketData.upsert({
       where,
       create: {
-        dataSource: where.dataSource_symbol_date!.dataSource,
-        date: where.dataSource_symbol_date!.date,
+        dataSource,
+        date,
         marketPrice: data.marketPrice,
         state: data.state,
-        symbol: where.dataSource_symbol_date!.symbol
+        symbol
       },
       update: { marketPrice: data.marketPrice, state: data.state }
     });
