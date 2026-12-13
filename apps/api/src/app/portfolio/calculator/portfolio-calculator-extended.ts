@@ -32,6 +32,7 @@ import {
 } from '@ghostfolio/common/interfaces';
 import { PortfolioSnapshot } from '@ghostfolio/common/models';
 
+import { utc } from '@date-fns/utc';
 import { Logger } from '@nestjs/common';
 import { AssetSubClass } from '@prisma/client';
 import { Big } from 'big.js';
@@ -203,7 +204,7 @@ export abstract class PortfolioCalculatorExtended extends PortfolioCalculator {
     } = {};
 
     for (const marketSymbol of marketSymbols) {
-      const date = format(marketSymbol.date, DATE_FORMAT);
+      const date = format(marketSymbol.date, DATE_FORMAT, { in: utc });
 
       if (!marketSymbolMap[date]) {
         marketSymbolMap[date] = {};

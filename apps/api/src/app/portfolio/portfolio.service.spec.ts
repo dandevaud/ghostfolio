@@ -955,7 +955,8 @@ describe('PortfolioService', () => {
         chart: [
           { date: '2023-03-01', netPerformance: 0 },
           { date: '2025-06-15', netPerformance: 600 }
-        ]
+        ],
+        netPerformance: 600
       });
 
       const { chart, dateOfFirstActivity, performance } =
@@ -985,7 +986,8 @@ describe('PortfolioService', () => {
             { date: '2023-12-31', netPerformance: 100 },
             { date: '2024-12-31', netPerformance: 300 },
             { date: '2025-06-15', netPerformance: 600 }
-          ]
+          ],
+          netPerformance: 600
         })
         .mockResolvedValueOnce({
           chart: [
@@ -1051,7 +1053,8 @@ describe('PortfolioService', () => {
           chart: [
             { date: '2023-12-31', netPerformance: 0 },
             { date: '2024-12-31', netPerformance: 200 }
-          ]
+          ],
+          netPerformance: 200
         })
         .mockResolvedValueOnce({
           chart: [
@@ -1088,7 +1091,8 @@ describe('PortfolioService', () => {
             { date: '2024-06-15', netPerformance: 0 },
             { date: '2024-12-31', netPerformance: 100 },
             { date: '2025-06-15', netPerformance: 300 }
-          ]
+          ],
+          netPerformance: 300
         })
         .mockResolvedValueOnce({
           chart: [
@@ -1244,8 +1248,6 @@ describe('PortfolioService', () => {
       ];
 
       beforeEach(() => {
-        getPerformanceOfCalculator.mockResolvedValueOnce({ chart: [] });
-
         jest
           .spyOn(portfolioCalculatorFactory, 'createCalculator')
           .mockReturnValue({
@@ -1259,6 +1261,13 @@ describe('PortfolioService', () => {
       });
 
       it('should return the latest values of the portfolio snapshot without any performance when the portfolio snapshot ends before the date range', async () => {
+        getPerformanceOfCalculator.mockResolvedValueOnce({
+          chart: [],
+          totalInvestment: 1000,
+          totalInvestmentValueWithCurrencyEffect: 1100,
+          valueWithCurrencyEffect: 1600
+        });
+
         const { chart, performance } = await portfolioService.getPerformance({
           dateRange: '1d',
           userId: userDummyData.id
@@ -1280,6 +1289,8 @@ describe('PortfolioService', () => {
       });
 
       it('should return no values when the portfolio snapshot ends after the date range', async () => {
+        getPerformanceOfCalculator.mockResolvedValueOnce({ chart: [] });
+
         const { chart, performance } = await portfolioService.getPerformance({
           dateRange: '2022',
           userId: userDummyData.id
