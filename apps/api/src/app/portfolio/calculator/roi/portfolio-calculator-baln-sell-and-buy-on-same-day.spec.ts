@@ -250,7 +250,7 @@ describe('PortfolioCalculator (ROI)', () => {
       });
     });
 
-    it.only('with BALN.SW sell and buy on the same day and a dividend', async () => {
+    it('with BALN.SW sell and buy on the same day and a dividend', async () => {
       jest
         .useFakeTimers()
         .setSystemTime(parseRequiredDate('2021-12-18').getTime());
