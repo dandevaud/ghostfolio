@@ -7,6 +7,7 @@ import { DoneCallback } from 'passport';
 import { Profile, Strategy } from 'passport-google-oauth20';
 
 import { AuthService } from './auth.service';
+import { GoogleStateStore } from './google-state.store';
 
 @Injectable()
 export class GoogleStrategy extends PassportStrategy(Strategy, 'google') {
@@ -23,7 +24,9 @@ export class GoogleStrategy extends PassportStrategy(Strategy, 'google') {
       clientID: configurationService.get('GOOGLE_CLIENT_ID'),
       clientSecret: configurationService.get('GOOGLE_SECRET'),
       passReqToCallback: true,
-      scope: ['profile']
+      scope: ['profile'],
+      state: true,
+      store: new GoogleStateStore()
     });
   }
 
@@ -35,12 +38,12 @@ export class GoogleStrategy extends PassportStrategy(Strategy, 'google') {
     done: DoneCallback
   ) {
     try {
-      const jwt = await this.authService.validateOAuthLogin({
+      const userId = await this.authService.validateOAuthLogin({
         provider: Provider.GOOGLE,
         thirdPartyId: profile.id
       });
 
-      done(null, { jwt });
+      done(null, { userId });
     } catch (error) {
       this.logger.error(error);
       done(error, false);

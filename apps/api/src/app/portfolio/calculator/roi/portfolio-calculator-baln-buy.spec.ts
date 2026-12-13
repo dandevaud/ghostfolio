@@ -5,6 +5,7 @@ import {
 import { PortfolioCalculatorFactory } from '@ghostfolio/api/app/portfolio/calculator/portfolio-calculator.factory';
 import { CurrentRateService } from '@ghostfolio/api/app/portfolio/current-rate.service';
 import { CurrentRateServiceMock } from '@ghostfolio/api/app/portfolio/current-rate.service.mock';
+import { parseRequiredDate } from '@ghostfolio/api/helper/date.test-utils';
 import { ConfigurationService } from '@ghostfolio/api/services/configuration/configuration.service';
 import { ExchangeRateDataService } from '@ghostfolio/api/services/exchange-rate-data/exchange-rate-data.service';
 import { ExchangeRateDataServiceMock } from '@ghostfolio/api/services/exchange-rate-data/exchange-rate-data.service.mock';
@@ -12,7 +13,6 @@ import { PortfolioSnapshotService } from '@ghostfolio/api/services/queues/portfo
 import { PortfolioSnapshotServiceMock } from '@ghostfolio/api/services/queues/portfolio-snapshot/portfolio-snapshot.service.mock';
 import { RedisCacheService } from '@ghostfolio/api/services/redis-cache/redis-cache.service';
 import { RedisCacheServiceMock } from '@ghostfolio/api/services/redis-cache/redis-cache.service.mock';
-import { parseDate } from '@ghostfolio/common/helper';
 import { PerformanceCalculationType } from '@ghostfolio/common/types/performance-calculation-type.type';
 
 import { Big } from 'big.js';
@@ -95,7 +95,9 @@ describe('PortfolioCalculator (ROI)', () => {
 
   describe('get current positions', () => {
     it.only('with BALN.SW buy', async () => {
-      jest.useFakeTimers().setSystemTime(parseDate('2021-12-18').getTime());
+      jest
+        .useFakeTimers()
+        .setSystemTime(parseRequiredDate('2021-12-18').getTime());
 
       const { activities, userCurrency } =
         loadActivitiesFromExportFile('baln-buy.json');
@@ -211,7 +213,9 @@ describe('PortfolioCalculator (ROI)', () => {
     });
 
     it.only('with BALN.SW buy (with unit price lower than closing price)', async () => {
-      jest.useFakeTimers().setSystemTime(parseDate('2021-12-18').getTime());
+      jest
+        .useFakeTimers()
+        .setSystemTime(parseRequiredDate('2021-12-18').getTime());
 
       const { activities, userCurrency } = loadActivitiesFromExportFile(
         'baln-buy-with-unit-price-lower-than-closing-price.json'
@@ -236,7 +240,9 @@ describe('PortfolioCalculator (ROI)', () => {
     });
 
     it.only('with BALN.SW buy (with unit price lower than closing price), calculated on buy date', async () => {
-      jest.useFakeTimers().setSystemTime(parseDate('2021-11-30').getTime());
+      jest
+        .useFakeTimers()
+        .setSystemTime(parseRequiredDate('2021-11-30').getTime());
 
       const { activities, userCurrency } = loadActivitiesFromExportFile(
         'baln-buy-with-unit-price-lower-than-closing-price.json'
@@ -261,7 +267,9 @@ describe('PortfolioCalculator (ROI)', () => {
     });
 
     it.only('with BALN.SW buy (on a date without historical market data)', async () => {
-      jest.useFakeTimers().setSystemTime(parseDate('2021-12-18').getTime());
+      jest
+        .useFakeTimers()
+        .setSystemTime(parseRequiredDate('2021-12-18').getTime());
 
       const { activities, userCurrency } =
         loadActivitiesFromExportFile('baln-buy.json');

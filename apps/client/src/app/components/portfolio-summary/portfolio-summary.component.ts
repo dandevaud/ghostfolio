@@ -192,9 +192,15 @@ export class GfPortfolioSummaryComponent implements OnChanges {
           value: PerformanceCalculationType.ROI
         };
 
+      case PerformanceCalculationType.MWRTWR:
+        return {
+          title: 'Money-Weighted Return (time-weighted chart)',
+          value: PerformanceCalculationType.MWRTWR
+        };
+
       case PerformanceCalculationType.XIRR:
         return {
-          title: 'Extended Internal Rate of Return',
+          title: 'Extended Internal Rate of Return (annualized)',
           value: PerformanceCalculationType.XIRR
         };
 

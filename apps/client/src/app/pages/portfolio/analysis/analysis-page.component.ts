@@ -1,5 +1,6 @@
 import { GfBenchmarkComparatorComponent } from '@ghostfolio/client/components/benchmark-comparator/benchmark-comparator.component';
 import { UserService } from '@ghostfolio/client/services/user/user.service';
+import { isTimeWeightedPerformanceChart } from '@ghostfolio/common/calculation-helper';
 import {
   DEFAULT_DATE_RANGE,
   NUMERICAL_PRECISION_THRESHOLD_6_FIGURES
@@ -112,7 +113,7 @@ export class GfAnalysisPageComponent implements OnInit {
   protected readonly performanceTimelineDataLabel = $localize`Net Performance`;
   protected readonly portfolioEvolutionDataLabel = $localize`Invested Capital`;
   protected precision = 2;
-  protected savingsRatePerMonth: number | undefined;
+  protected savingsRatePerMonth: number | null | undefined;
   protected streaks: PortfolioInvestmentsResponse['streaks'];
   protected top5: PortfolioPosition[];
   protected unitCurrentStreak: string;
@@ -396,13 +397,11 @@ export class GfAnalysisPageComponent implements OnInit {
 
           this.performanceDataItemsInPercentage.push({
             date,
-            value:
-              this.user?.settings?.performanceCalculationType ===
-                PerformanceCalculationType.ROITWR ||
-              this.user?.settings?.performanceCalculationType ===
-                PerformanceCalculationType.XIRR
-                ? (timeWeightedPerformanceInPercentageWithCurrencyEffect ?? 0)
-                : (netPerformanceInPercentageWithCurrencyEffect ?? 0)
+            value: isTimeWeightedPerformanceChart(
+              this.user?.settings?.performanceCalculationType
+            )
+              ? (timeWeightedPerformanceInPercentageWithCurrencyEffect ?? 0)
+              : (netPerformanceInPercentageWithCurrencyEffect ?? 0)
           });
         }
 

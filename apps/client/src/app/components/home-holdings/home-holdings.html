@@ -42,6 +42,9 @@
           [isInDialog]="false"
           [locale]="locale()"
           [performance]="performance"
+          [performanceCalculationType]="
+            user()?.settings?.performanceCalculationType
+          "
           [showPerformance]="true"
           (holdingClicked)="onHoldingClicked($event)"
         />

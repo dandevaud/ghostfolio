@@ -3,10 +3,12 @@ import { format } from 'date-fns';
 
 import {
   getAnnualizedPerformancePercent,
-  getIntervalFromDateRange
+  getIntervalFromDateRange,
+  isTimeWeightedPerformanceChart
 } from './calculation-helper';
 import { DATE_FORMAT } from './helper';
 import { DateRange } from './types';
+import { PerformanceCalculationType } from './types/performance-calculation-type.type';
 
 describe('CalculationHelper', () => {
   describe('interval from date range', () => {
@@ -91,6 +93,27 @@ describe('CalculationHelper', () => {
           netPerformancePercentage: new Big(0.2374)
         }).toNumber()
       ).toBeCloseTo(0.145);
+    });
+  });
+
+  describe('time-weighted performance chart', () => {
+    it('is true for the calculation types with a time-weighted chart', () => {
+      expect(
+        isTimeWeightedPerformanceChart(PerformanceCalculationType.MWRTWR)
+      ).toBe(true);
+      expect(
+        isTimeWeightedPerformanceChart(PerformanceCalculationType.XIRR)
+      ).toBe(true);
+    });
+
+    it('is false for the other calculation types', () => {
+      expect(
+        isTimeWeightedPerformanceChart(PerformanceCalculationType.ROAI)
+      ).toBe(false);
+      expect(
+        isTimeWeightedPerformanceChart(PerformanceCalculationType.ROI)
+      ).toBe(false);
+      expect(isTimeWeightedPerformanceChart()).toBe(false);
     });
   });
 });

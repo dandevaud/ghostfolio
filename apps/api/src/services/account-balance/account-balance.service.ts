@@ -166,7 +166,7 @@ export class AccountBalanceService {
   }): Promise<AccountBalancesResponse> {
     const where: Prisma.AccountBalanceWhereInput = { userId };
 
-    if (accountIds?.length > 0) {
+    if ((accountIds?.length ?? 0) > 0) {
       where.accountId = { in: accountIds };
     } else {
       const { ACCOUNT: [filterByAccount] = [] } = groupBy(

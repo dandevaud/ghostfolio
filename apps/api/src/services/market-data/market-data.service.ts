@@ -243,14 +243,16 @@ export class MarketDataService {
     where: Prisma.MarketDataWhereUniqueInput;
   }): Promise<MarketData> {
     const { data, where } = params;
+    const { dataSource, date, symbol } = where.dataSource_symbol_date!;
+
     return this.prismaService.marketData.upsert({
       where,
       create: {
-        dataSource: where.dataSource_symbol_date.dataSource,
-        date: where.dataSource_symbol_date.date,
+        dataSource,
+        date,
         marketPrice: data.marketPrice,
         state: data.state,
-        symbol: where.dataSource_symbol_date.symbol
+        symbol
       },
       update: { marketPrice: data.marketPrice, state: data.state }
     });
@@ -258,22 +260,17 @@ export class MarketDataService {
 
   /**
    * Upsert market data by imitating missing upsertMany functionality
-   * with $transaction
+   * with $transaction. Optionally delete market data in the same transaction.
    */
   public async updateMany({
-    data
+    data,
+    whereToDelete
   }: {
     data: Prisma.MarketDataUpdateInput[];
+    whereToDelete?: Prisma.MarketDataWhereInput;
   }): Promise<MarketData[]> {
     const upsertPromises = data.map(
-      async ({
-        dataSource,
-        date,
-        isCarriedForward,
-        marketPrice,
-        symbol,
-        state
-      }) => {
+      ({ dataSource, date, isCarriedForward, marketPrice, symbol, state }) => {
         return this.prismaService.marketData.upsert({
           create: {
             dataSource: dataSource as DataSource,
@@ -298,14 +295,24 @@ export class MarketDataService {
         });
       }
     );
-    return await Promise.all(upsertPromises);
+
+    if (!whereToDelete) {
+      return this.prismaService.$transaction(upsertPromises);
+    }
+
+    const [, ...marketData] = await this.prismaService.$transaction([
+      this.prismaService.marketData.deleteMany({ where: whereToDelete }),
+      ...upsertPromises
+    ]);
+
+    return marketData;
   }
 
   private handleMissingDates(
     dateQueryMissing: any,
     tasks: Promise<any>[],
-    skip: number,
-    take: number,
+    skip: number | undefined,
+    take: number | undefined,
     assetProfileIdentifiers: AssetProfileIdentifier[]
   ) {
     if (dateQueryMissing) {
@@ -339,8 +346,8 @@ export class MarketDataService {
     dataSource: DataSource,
     symbol: string,
     dateQueryBeforeToday: DateQuery,
-    skip: number,
-    take: number
+    skip?: number,
+    take?: number
   ) {
     const quoteKey = this.redisCacheService.getQuoteKey({
       dataSource,

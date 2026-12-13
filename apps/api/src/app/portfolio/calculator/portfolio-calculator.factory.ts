@@ -16,11 +16,11 @@ import { PerformanceCalculationType } from '@ghostfolio/common/types/performance
 import { Injectable } from '@nestjs/common';
 
 import { MwrPortfolioCalculator } from './mwr/portfolio-calculator';
+import { MwrTwrPortfolioCalculator } from './mwrtwr/portfolio-calculator';
 import { PortfolioCalculatorExtended } from './portfolio-calculator-extended';
 import { RoaiPortfolioCalculator } from './roai/portfolio-calculator';
 // import { RoaiPortfolioCalculator } from './roai/portfolio-calculator';
 import { RoiPortfolioCalculator } from './roi/portfolio-calculator';
-import { RoiTwrPortfolioCalculator } from './roitwr/portfolio-calculator';
 import { TwrPortfolioCalculator } from './twr/portfolio-calculator';
 import { XirrPortfolioCalculator } from './xirr/portfolio-calculator';
 
@@ -107,8 +107,8 @@ export class PortfolioCalculatorFactory {
           activitiesService: this.activitiesService
         });
 
-      case PerformanceCalculationType.ROITWR:
-        return new RoiTwrPortfolioCalculator({
+      case PerformanceCalculationType.MWRTWR:
+        return new MwrTwrPortfolioCalculator({
           accountBalanceItems,
           activities,
           currency,

@@ -9,10 +9,12 @@ export class DateQueryHelper {
     query: DateQuery;
     dates: Date[];
   } {
-    let dates = [];
+    let dates: Date[] = [];
     let query = dateQuery;
-    if (dateQuery.in?.length > 0) {
-      dates = dateQuery.in;
+    const inDates = dateQuery.in;
+
+    if (inDates && inDates.length > 0) {
+      dates = inDates;
       const end = Math.max(...dates.map((d) => d.getTime()));
       const start = Math.min(...dates.map((d) => d.getTime()));
       query = {

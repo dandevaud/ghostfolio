@@ -25,6 +25,7 @@ import {
 import { hasPermission, permissions } from '@ghostfolio/common/permissions';
 import { internalRoutes } from '@ghostfolio/common/routes/routes';
 import { AccountWithValue } from '@ghostfolio/common/types';
+import { PerformanceCalculationType } from '@ghostfolio/common/types/performance-calculation-type.type';
 import type { MarketData, Tag } from '@ghostfolio/prisma/browser';
 import { GfAccountsTableComponent } from '@ghostfolio/ui/accounts-table';
 import { GfActivitiesTableComponent } from '@ghostfolio/ui/activities-table';
@@ -70,7 +71,14 @@ import { MatTabsModule } from '@angular/material/tabs';
 import { NavigationStart, Router, RouterModule } from '@angular/router';
 import { IonIcon } from '@ionic/angular/standalone';
 import { isUUID } from 'class-validator';
-import { format, isSameMonth, isToday, parseISO } from 'date-fns';
+import {
+  format,
+  isBefore,
+  isSameMonth,
+  isToday,
+  parseISO,
+  startOfToday
+} from 'date-fns';
 import { addIcons } from 'ionicons';
 import {
   arrowDownCircleOutline,
@@ -171,12 +179,13 @@ export class GfHoldingDetailDialogComponent implements OnInit {
   protected marketPriceMin: number;
   protected marketPriceMinPrecision = 2;
   protected marketPricePrecision = 2;
-  protected netPerformancePercentWithCurrencyEffect: number;
+  protected netPerformancePercentWithCurrencyEffect: number | undefined;
   protected netPerformancePercentWithCurrencyEffectPrecision = 2;
-  protected netPerformanceWithCurrencyEffect: number;
+  protected netPerformanceWithCurrencyEffect: number | undefined;
   protected netPerformanceWithCurrencyEffectPrecision = 2;
   protected pageIndex = 0;
   protected readonly pageSize = DEFAULT_PAGE_SIZE;
+  protected readonly PerformanceCalculationType = PerformanceCalculationType;
   protected quantity: number;
   protected quantityPrecision = 2;
   public stakePrecision = 2;
@@ -378,8 +387,15 @@ export class GfHoldingDetailDialogComponent implements OnInit {
             permissions.readMarketDataOfOwnAssetProfile
           );
 
-          this.historicalDataItems = historicalData.map(
-            ({ averagePrice, date, marketPrice }) => {
+          const today = startOfToday();
+
+          this.historicalDataItems = historicalData
+            .filter(({ date }) => {
+              // Skip the market data from today on, the market price is added
+              // as the latest data point below
+              return isBefore(parseISO(date), today);
+            })
+            .map(({ averagePrice, date, marketPrice }) => {
               this.benchmarkDataItems.push({
                 date,
                 value: isNumber(averagePrice) ? averagePrice : null
@@ -389,8 +405,7 @@ export class GfHoldingDetailDialogComponent implements OnInit {
                 date,
                 value: marketPrice ?? 0
               };
-            }
-          );
+            });
 
           this.investmentInBaseCurrencyWithCurrencyEffect =
             investmentInBaseCurrencyWithCurrencyEffect;
@@ -438,6 +453,7 @@ export class GfHoldingDetailDialogComponent implements OnInit {
 
           if (
             this.data.deviceType === 'mobile' &&
+            isNumber(this.netPerformancePercentWithCurrencyEffect) &&
             this.netPerformancePercentWithCurrencyEffect >=
               NUMERICAL_PRECISION_THRESHOLD_3_FIGURES
           ) {
@@ -449,6 +465,7 @@ export class GfHoldingDetailDialogComponent implements OnInit {
 
           if (
             this.data.deviceType === 'mobile' &&
+            isNumber(this.netPerformanceWithCurrencyEffect) &&
             this.netPerformanceWithCurrencyEffect >=
               NUMERICAL_PRECISION_THRESHOLD_4_FIGURES
           ) {

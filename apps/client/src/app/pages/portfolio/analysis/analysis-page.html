@@ -122,8 +122,14 @@
             [isPercent]="true"
             [locale]="user?.settings?.locale"
             [value]="performance?.netPerformancePercentageWithCurrencyEffect"
-            >Performance with currency effect</gf-value
-          >
+            >Performance with currency effect
+            @if (
+              user?.settings?.performanceCalculationType ===
+              PerformanceCalculationType.XIRR
+            ) {
+              (annualized)
+            }
+          </gf-value>
         </mat-card-content>
       </mat-card>
     </div>
@@ -271,11 +277,19 @@
                     >(ROI)</abbr
                   >
                 }
+                @case (PerformanceCalculationType.MWRTWR) {
+                  <abbr
+                    class="d-none d-sm-inline-block initialism ms-2 text-body-secondary"
+                    i18n-title
+                    title="Money-weighted return over the selected period (time-weighted chart)"
+                    >(MWR)</abbr
+                  >
+                }
                 @case (PerformanceCalculationType.XIRR) {
                   <abbr
                     class="d-none d-sm-inline-block initialism ms-2 text-body-secondary"
                     i18n-title
-                    title="Extended Internal Rate of Return (money-weighted return over the period from dated cash flows)"
+                    title="Extended Internal Rate of Return (annualized money-weighted return from dated cash flows)"
                     >(XIRR)</abbr
                   >
                 }

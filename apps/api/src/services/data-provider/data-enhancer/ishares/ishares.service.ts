@@ -46,7 +46,7 @@ export class ISharesDataEnhancerService implements DataEnhancerInterface {
     symbol: string;
     symbolMapping?: { [key: string]: string };
   }): Promise<Partial<SymbolProfile>> {
-    if (!['ETF', 'MUTUALFUND'].includes(response.assetSubClass)) {
+    if (!['ETF', 'MUTUALFUND'].includes(response.assetSubClass!)) {
       return response;
     }
 
@@ -126,7 +126,7 @@ export class ISharesDataEnhancerService implements DataEnhancerInterface {
 
     return Array.from(countryMap.entries())
       .map(([countryName, weight]) => {
-        let countryCode: string;
+        let countryCode = '';
 
         for (const [code, country] of Object.entries(countries)) {
           if (country.name === countryName) {

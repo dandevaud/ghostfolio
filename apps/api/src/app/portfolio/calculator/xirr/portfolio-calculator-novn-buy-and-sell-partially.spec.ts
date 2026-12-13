@@ -22,6 +22,22 @@ import { PerformanceCalculationType } from '@ghostfolio/common/types/performance
 
 import { differenceInDays } from 'date-fns';
 
+function getNetPresentValue({
+  cashFlows,
+  rate
+}: {
+  cashFlows: { amount: number; date: Date }[];
+  rate: number;
+}) {
+  const baseDate = cashFlows[0].date;
+
+  return cashFlows.reduce((sum, { amount, date }) => {
+    const years = differenceInDays(date, baseDate) / 365;
+
+    return sum + amount / Math.pow(1 + rate, years);
+  }, 0);
+}
+
 jest.mock('@ghostfolio/api/app/portfolio/current-rate.service', () => {
   return {
     // eslint-disable-next-line @typescript-eslint/naming-convention
@@ -117,12 +133,12 @@ describe('PortfolioCalculator', () => {
       const xirrPortfolioCalculator = createCalculator(
         PerformanceCalculationType.XIRR
       );
-      const roitwrPortfolioCalculator = createCalculator(
-        PerformanceCalculationType.ROITWR
+      const mwrtwrPortfolioCalculator = createCalculator(
+        PerformanceCalculationType.MWRTWR
       );
 
       await xirrPortfolioCalculator.computeSnapshot();
-      await roitwrPortfolioCalculator.computeSnapshot();
+      await mwrtwrPortfolioCalculator.computeSnapshot();
 
       const { endDate, startDate } = getIntervalFromDateRange({
         dateRange: 'max'
@@ -133,7 +149,7 @@ describe('PortfolioCalculator', () => {
         start: startDate
       });
 
-      const roitwrPerformance = await roitwrPortfolioCalculator.getPerformance({
+      const mwrtwrPerformance = await mwrtwrPortfolioCalculator.getPerformance({
         end: endDate,
         start: startDate
       });
@@ -141,7 +157,7 @@ describe('PortfolioCalculator', () => {
       const periodReturn =
         xirrPerformance.netPerformanceInPercentageWithCurrencyEffect;
 
-      expect(xirrPerformance.chart).toEqual(roitwrPerformance.chart);
+      expect(xirrPerformance.chart).toEqual(mwrtwrPerformance.chart);
 
       expect(xirrPerformance.chart.at(-1)).toHaveProperty(
         'timeWeightedPerformanceInPercentageWithCurrencyEffect'
@@ -155,22 +171,12 @@ describe('PortfolioCalculator', () => {
         { amount: 87.8, date: parseDate('2022-04-11') }
       ];
 
-      const firstDate = cashFlows[0].date;
+      expect(getNetPresentValue({ cashFlows, rate: periodReturn })).toBeCloseTo(
+        0,
+        8
+      );
 
-      const days = differenceInDays(cashFlows.at(-1).date, cashFlows[0].date);
-
-      const annualizedReturn = Math.pow(1 + periodReturn, 365 / days) - 1;
-
-      const netPresentValue = cashFlows.reduce((sum, { amount, date }) => {
-        const years = differenceInDays(date, firstDate) / 365;
-
-        return sum + amount / Math.pow(1 + annualizedReturn, years);
-      }, 0);
-
-      expect(netPresentValue).toBeCloseTo(0, 8);
-
-      expect(periodReturn).toBeGreaterThan(0);
-      expect(periodReturn).toBeLessThan(1);
+      expect(periodReturn).toBeGreaterThan(1);
 
       const performanceOfDateRange =
         await xirrPortfolioCalculator.getPerformance({
@@ -186,14 +192,6 @@ describe('PortfolioCalculator', () => {
       const periodReturnOfDateRange =
         performanceOfDateRange.netPerformanceInPercentageWithCurrencyEffect;
 
-      const daysOfDateRange = differenceInDays(
-        parseDate(lastChartItemOfDateRange.date),
-        parseDate(firstChartItemOfDateRange.date)
-      );
-
-      const annualizedReturnOfDateRange =
-        Math.pow(1 + periodReturnOfDateRange, 365 / daysOfDateRange) - 1;
-
       const cashFlowsOfDateRange: { amount: number; date: Date }[] = [
         {
           amount: -firstChartItemOfDateRange.valueWithCurrencyEffect,
@@ -206,19 +204,12 @@ describe('PortfolioCalculator', () => {
         }
       ];
 
-      const netPresentValueOfDateRange = cashFlowsOfDateRange.reduce(
-        (sum, { amount, date }) => {
-          const years =
-            differenceInDays(date, cashFlowsOfDateRange[0].date) / 365;
-
-          return (
-            sum + amount / Math.pow(1 + annualizedReturnOfDateRange, years)
-          );
-        },
-        0
-      );
-
-      expect(netPresentValueOfDateRange).toBeCloseTo(0, 8);
+      expect(
+        getNetPresentValue({
+          cashFlows: cashFlowsOfDateRange,
+          rate: periodReturnOfDateRange
+        })
+      ).toBeCloseTo(0, 8);
 
       expect(periodReturnOfDateRange).toBeGreaterThan(0);
 
@@ -239,8 +230,7 @@ describe('PortfolioCalculator', () => {
 
       expect(holdingPeriodReturn).toBeCloseTo(periodReturn, 8);
 
-      expect(holdingPeriodReturn).toBeGreaterThan(0);
-      expect(holdingPeriodReturn).toBeLessThan(1);
+      expect(holdingPeriodReturn).toBeGreaterThan(1);
 
       const holdingCashFlows: { amount: number; date: Date }[] = [
         { amount: -(2 * 75.8 + 2.95), date: parseDate('2022-03-07') },
@@ -248,19 +238,12 @@ describe('PortfolioCalculator', () => {
         { amount: 87.8, date: parseDate('2022-04-11') }
       ];
 
-      const holdingAnnualizedReturn =
-        Math.pow(1 + holdingPeriodReturn, 365 / days) - 1;
-
-      const holdingNetPresentValue = holdingCashFlows.reduce(
-        (sum, { amount, date }) => {
-          const years = differenceInDays(date, holdingCashFlows[0].date) / 365;
-
-          return sum + amount / Math.pow(1 + holdingAnnualizedReturn, years);
-        },
-        0
-      );
-
-      expect(holdingNetPresentValue).toBeCloseTo(0, 8);
+      expect(
+        getNetPresentValue({
+          cashFlows: holdingCashFlows,
+          rate: holdingPeriodReturn
+        })
+      ).toBeCloseTo(0, 8);
     });
 
     it('uses the holding period of a holding which starts later than the portfolio', async () => {
@@ -338,18 +321,31 @@ describe('PortfolioCalculator', () => {
       });
 
       // MSFT starts with the portfolio: 2023-07-10 (331.83) vs 2021-09-16
+      const msftDays = differenceInDays(
+        parseDate('2023-07-10'),
+        parseDate('2021-09-16')
+      );
+
       expect(
         msft.netPerformancePercentageWithCurrencyEffectMap['max'].toNumber()
-      ).toBeCloseTo(331.83 / 89.12 - 1, 6);
+      ).toBeCloseTo(Math.pow(331.83 / 89.12, 365 / msftDays) - 1, 6);
 
       // GOOGL starts later than the portfolio: the return must be measured
       // over its own holding period (2023-01-03 to 2023-07-10), not over the
       // longer portfolio period
-      const googlPeriodReturn =
+      const googlAnnualizedReturn =
         googl.netPerformancePercentageWithCurrencyEffectMap['max'].toNumber();
 
-      expect(googlPeriodReturn).toBeCloseTo(116.45 / 89.12 - 1, 6);
-      expect(googlPeriodReturn).toBeLessThan(1);
+      const googlDays = differenceInDays(
+        parseDate('2023-07-10'),
+        parseDate('2023-01-03')
+      );
+
+      expect(googlAnnualizedReturn).toBeCloseTo(
+        Math.pow(116.45 / 89.12, 365 / googlDays) - 1,
+        6
+      );
+      expect(googlAnnualizedReturn).toBeLessThan(1);
     });
   });
 });

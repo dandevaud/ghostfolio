@@ -32,6 +32,7 @@ import {
 } from '@ghostfolio/common/interfaces';
 import { PortfolioSnapshot } from '@ghostfolio/common/models';
 
+import { utc } from '@date-fns/utc';
 import { Logger } from '@nestjs/common';
 import { AssetSubClass } from '@prisma/client';
 import { Big } from 'big.js';
@@ -111,13 +112,17 @@ export abstract class PortfolioCalculatorExtended extends PortfolioCalculator {
   public override async computeSnapshot(): Promise<PortfolioSnapshot> {
     const latestHoldingBalances = this.holdingBalancesByDate.at(-1);
 
-    const holdingBalancesByDate = this.holdingBalancesByDate?.filter(
+    const holdingBalancesByDate = this.holdingBalancesByDate.filter(
       ({ date }) => {
-        return isBefore(parseDate(date), this.endDate);
+        const parsedDate = parseDate(date);
+
+        return parsedDate ? isBefore(parsedDate, this.endDate) : false;
       }
     );
 
-    if (!holdingBalancesByDate.length) {
+    const latestHoldingBalancesInPeriod = holdingBalancesByDate.at(-1);
+
+    if (!latestHoldingBalances || !latestHoldingBalancesInPeriod) {
       return {
         activitiesCount: 0,
         createdAt: new Date(),
@@ -151,7 +156,7 @@ export abstract class PortfolioCalculatorExtended extends PortfolioCalculator {
       dataSource,
       quantity,
       symbol
-    } of holdingBalancesByDate.at(-1).holdings) {
+    } of latestHoldingBalancesInPeriod.holdings) {
       // Gather data for all assets except CASH
       if (assetSubClass !== 'CASH') {
         dataGatheringItems.push({
@@ -199,7 +204,7 @@ export abstract class PortfolioCalculatorExtended extends PortfolioCalculator {
     } = {};
 
     for (const marketSymbol of marketSymbols) {
-      const date = format(marketSymbol.date, DATE_FORMAT);
+      const date = format(marketSymbol.date, DATE_FORMAT, { in: utc });
 
       if (!marketSymbolMap[date]) {
         marketSymbolMap[date] = {};
@@ -244,7 +249,11 @@ export abstract class PortfolioCalculatorExtended extends PortfolioCalculator {
     const daysUntilNextChartDate = parsedChartDates
       .slice(1)
       .map((nextChartDate, index) => {
-        return differenceInDays(nextChartDate, parsedChartDates[index]);
+        const previousChartDate = parsedChartDates[index];
+
+        return nextChartDate && previousChartDate
+          ? differenceInDays(nextChartDate, previousChartDate)
+          : 0;
       });
 
     const errors: ResponseError['errors'] = [];
@@ -436,7 +445,7 @@ export abstract class PortfolioCalculatorExtended extends PortfolioCalculator {
 
       if (
         (hasErrors ||
-          currentRateErrors.find(({ dataSource, symbol }) => {
+          currentRateErrors?.find(({ dataSource, symbol }) => {
             return dataSource === item.dataSource && symbol === item.symbol;
           })) &&
         item.investment.gt(0) &&
@@ -449,15 +458,25 @@ export abstract class PortfolioCalculatorExtended extends PortfolioCalculator {
     const assetProfileIdentifiers = Object.keys(valuesByAssetProfileIdentifier);
 
     for (const dateString of chartDates) {
-      let totalTimeWeightedInvestmentValue = this.ZERO;
-      let totalTimeWeightedInvestmentValueWithCurrencyEffect = this.ZERO;
+      let accumulatedInvestmentValueWithCurrencyEffect = this.ZERO;
+      let accumulatedTotalAverageInvestmentValue = this.ZERO;
+      let accumulatedTotalAverageInvestmentValueWithCurrencyEffect = this.ZERO;
+      let accumulatedTotalCashValueWithCurrencyEffect = this.ZERO;
+      let accumulatedTotalCurrentValue = this.ZERO;
+      let accumulatedTotalCurrentValueWithCurrencyEffect = this.ZERO;
+      let accumulatedTotalDividendValueWithCurrencyEffect = this.ZERO;
+      let accumulatedTotalInvestmentValue = this.ZERO;
+      let accumulatedTotalInvestmentValueWithCurrencyEffect = this.ZERO;
+      let accumulatedTotalNetPerformanceValue = this.ZERO;
+      let accumulatedTotalNetPerformanceValueWithCurrencyEffect = this.ZERO;
+      let accumulatedTotalNetWorthValueWithCurrencyEffect = this.ZERO;
 
       for (const assetProfileIdentifier of assetProfileIdentifiers) {
         const assetProfileValues =
           valuesByAssetProfileIdentifier[assetProfileIdentifier];
 
         const currentValue =
-          assetProfileValues.currentValues?.[dateString] ?? new Big(0);
+          assetProfileValues.currentValues?.[dateString] ?? this.ZERO;
 
         const currentValueWithCurrencyEffect =
           assetProfileValues.currentValuesWithCurrencyEffect?.[dateString] ??
@@ -492,75 +511,75 @@ export abstract class PortfolioCalculatorExtended extends PortfolioCalculator {
             dateString
           ] ?? this.ZERO;
 
-        const timeWeightedInvestmentValue =
-          assetProfileValues.investmentValuesAccumulated?.[dateString] ??
-          this.ZERO;
-        const timeWeightedInvestmentValueWithCurrencyEffect =
-          assetProfileValues.investmentValuesAccumulatedWithCurrencyEffect?.[
-            dateString
-          ] ?? this.ZERO;
+        accumulatedInvestmentValueWithCurrencyEffect =
+          accumulatedInvestmentValueWithCurrencyEffect.add(
+            investmentValueWithCurrencyEffect
+          );
+        accumulatedTotalAverageInvestmentValue =
+          accumulatedTotalAverageInvestmentValue.add(averageInvestmentValue);
+        accumulatedTotalAverageInvestmentValueWithCurrencyEffect =
+          accumulatedTotalAverageInvestmentValueWithCurrencyEffect.add(
+            averageInvestmentValueWithCurrencyEffect
+          );
 
-        accumulatedValuesByDate[dateString] = {
-          investmentValueWithCurrencyEffect: (
-            accumulatedValuesByDate[dateString]
-              ?.investmentValueWithCurrencyEffect ?? new Big(0)
-          ).add(investmentValueWithCurrencyEffect),
-          totalAverageInvestmentValue: (
-            accumulatedValuesByDate[dateString]?.totalAverageInvestmentValue ??
-            new Big(0)
-          ).add(averageInvestmentValue),
-          totalAverageInvestmentValueWithCurrencyEffect: (
-            accumulatedValuesByDate[dateString]
-              ?.totalAverageInvestmentValueWithCurrencyEffect ?? new Big(0)
-          ).add(averageInvestmentValueWithCurrencyEffect),
-          totalCashValueWithCurrencyEffect: (
-            accumulatedValuesByDate[dateString]
-              ?.totalCashValueWithCurrencyEffect ?? new Big(0)
-          ).add(
-            cashAssetProfileIdentifiers.has(assetProfileIdentifier)
-              ? netWorthValueWithCurrencyEffect
-              : new Big(0)
-          ),
-          totalCurrentValue: (
-            accumulatedValuesByDate[dateString]?.totalCurrentValue ?? new Big(0)
-          ).add(currentValue),
-          totalCurrentValueWithCurrencyEffect: (
-            accumulatedValuesByDate[dateString]
-              ?.totalCurrentValueWithCurrencyEffect ?? new Big(0)
-          ).add(currentValueWithCurrencyEffect),
-          totalDividendValueWithCurrencyEffect: (
-            accumulatedValuesByDate[dateString]
-              ?.totalDividendValueWithCurrencyEffect ?? new Big(0)
-          ).add(dividendValueWithCurrencyEffect),
-          totalInvestmentValue: (
-            accumulatedValuesByDate[dateString]?.totalInvestmentValue ??
-            new Big(0)
-          ).add(investmentValueAccumulated),
-          totalInvestmentValueWithCurrencyEffect: (
-            accumulatedValuesByDate[dateString]
-              ?.totalInvestmentValueWithCurrencyEffect ?? new Big(0)
-          ).add(investmentValueAccumulatedWithCurrencyEffect),
-          totalNetPerformanceValue: (
-            accumulatedValuesByDate[dateString]?.totalNetPerformanceValue ??
-            new Big(0)
-          ).add(netPerformanceValue),
-          totalNetPerformanceValueWithCurrencyEffect: (
-            accumulatedValuesByDate[dateString]
-              ?.totalNetPerformanceValueWithCurrencyEffect ?? new Big(0)
-          ).add(netPerformanceValueWithCurrencyEffect),
-          totalNetWorthValueWithCurrencyEffect: (
-            accumulatedValuesByDate[dateString]
-              ?.totalNetWorthValueWithCurrencyEffect ?? new Big(0)
-          ).add(netWorthValueWithCurrencyEffect)
-        };
-        totalTimeWeightedInvestmentValue = totalTimeWeightedInvestmentValue.add(
-          timeWeightedInvestmentValue
+        if (cashAssetProfileIdentifiers.has(assetProfileIdentifier)) {
+          accumulatedTotalCashValueWithCurrencyEffect =
+            accumulatedTotalCashValueWithCurrencyEffect.add(
+              netWorthValueWithCurrencyEffect
+            );
+        }
+
+        accumulatedTotalCurrentValue =
+          accumulatedTotalCurrentValue.add(currentValue);
+        accumulatedTotalCurrentValueWithCurrencyEffect =
+          accumulatedTotalCurrentValueWithCurrencyEffect.add(
+            currentValueWithCurrencyEffect
+          );
+        accumulatedTotalDividendValueWithCurrencyEffect =
+          accumulatedTotalDividendValueWithCurrencyEffect.add(
+            dividendValueWithCurrencyEffect
+          );
+        accumulatedTotalInvestmentValue = accumulatedTotalInvestmentValue.add(
+          investmentValueAccumulated
         );
-        totalTimeWeightedInvestmentValueWithCurrencyEffect =
-          totalTimeWeightedInvestmentValueWithCurrencyEffect.add(
-            timeWeightedInvestmentValueWithCurrencyEffect
+        accumulatedTotalInvestmentValueWithCurrencyEffect =
+          accumulatedTotalInvestmentValueWithCurrencyEffect.add(
+            investmentValueAccumulatedWithCurrencyEffect
+          );
+        accumulatedTotalNetPerformanceValue =
+          accumulatedTotalNetPerformanceValue.add(netPerformanceValue);
+        accumulatedTotalNetPerformanceValueWithCurrencyEffect =
+          accumulatedTotalNetPerformanceValueWithCurrencyEffect.add(
+            netPerformanceValueWithCurrencyEffect
+          );
+        accumulatedTotalNetWorthValueWithCurrencyEffect =
+          accumulatedTotalNetWorthValueWithCurrencyEffect.add(
+            netWorthValueWithCurrencyEffect
           );
       }
+
+      accumulatedValuesByDate[dateString] = {
+        investmentValueWithCurrencyEffect:
+          accumulatedInvestmentValueWithCurrencyEffect,
+        totalAverageInvestmentValue: accumulatedTotalAverageInvestmentValue,
+        totalAverageInvestmentValueWithCurrencyEffect:
+          accumulatedTotalAverageInvestmentValueWithCurrencyEffect,
+        totalCashValueWithCurrencyEffect:
+          accumulatedTotalCashValueWithCurrencyEffect,
+        totalCurrentValue: accumulatedTotalCurrentValue,
+        totalCurrentValueWithCurrencyEffect:
+          accumulatedTotalCurrentValueWithCurrencyEffect,
+        totalDividendValueWithCurrencyEffect:
+          accumulatedTotalDividendValueWithCurrencyEffect,
+        totalInvestmentValue: accumulatedTotalInvestmentValue,
+        totalInvestmentValueWithCurrencyEffect:
+          accumulatedTotalInvestmentValueWithCurrencyEffect,
+        totalNetPerformanceValue: accumulatedTotalNetPerformanceValue,
+        totalNetPerformanceValueWithCurrencyEffect:
+          accumulatedTotalNetPerformanceValueWithCurrencyEffect,
+        totalNetWorthValueWithCurrencyEffect:
+          accumulatedTotalNetWorthValueWithCurrencyEffect
+      };
     }
 
     const positionsIncludedInHoldings = positions
@@ -607,17 +626,24 @@ export abstract class PortfolioCalculatorExtended extends PortfolioCalculator {
     });
     const start = orders.reduce(
       (date, order) =>
-        parseDate(date.date).getTime() < parseDate(order.date).getTime()
+        (parseDate(date.date)?.getTime() ?? 0) <
+        (parseDate(order.date)?.getTime() ?? 0)
           ? date
           : order,
       { date: orders[0].date }
     ).date;
 
+    const startDate = parseDate(start);
+
+    if (!startDate) {
+      return this.ZERO;
+    }
+
     const end = new Date(Date.now());
 
     const datagatheringItems = this.mapToDataGatheringItems(orders);
 
-    const holdings = await this.getHoldings(orders, parseDate(start), end);
+    const holdings = await this.getHoldings(orders, startDate, end);
     const marketMap = await this.currentRateService.getValues({
       assetProfileIdentifiersWithQuotes: datagatheringItems.map((item) => ({
         dataSource: item.dataSource,
@@ -630,10 +656,9 @@ export abstract class PortfolioCalculatorExtended extends PortfolioCalculator {
 
     const exchangeRates = await Promise.all(
       Object.keys(holdings[endString]).map(async (holding) => {
-        const symbolCurrency = this.getCurrencyFromActivities(
-          activitiesBySymbol,
-          holding
-        );
+        const symbolCurrency =
+          this.getCurrencyFromActivities(activitiesBySymbol, holding) ??
+          this.currency;
         const exchangeRate =
           await this.exchangeRateDataService.toCurrencyAtDate(
             1,
@@ -646,7 +671,7 @@ export abstract class PortfolioCalculatorExtended extends PortfolioCalculator {
     );
     const currencyRates = exchangeRates.reduce<{ [currency: string]: number }>(
       (all, currency): { [currency: string]: number } => {
-        all[currency.symbolCurrency] ??= currency.exchangeRate;
+        all[currency.symbolCurrency] ??= currency.exchangeRate ?? 0;
         return all;
       },
       {}
@@ -674,7 +699,6 @@ export abstract class PortfolioCalculatorExtended extends PortfolioCalculator {
     }, this.ZERO);
   }
 
-  @LogPerformance
   protected override getActivitiesWithMarketPrices({
     activities,
     assetProfile,
@@ -776,7 +800,7 @@ export abstract class PortfolioCalculatorExtended extends PortfolioCalculator {
     let grossPerformanceAtStartDateWithCurrencyEffect = new Big(0);
     let grossPerformanceFromSells = new Big(0);
     let grossPerformanceFromSellsWithCurrencyEffect = new Big(0);
-    let initialValue: Big;
+    let initialValue: Big | undefined;
     const investmentValuesAccumulated: { [date: string]: Big } = {};
 
     const investmentValuesAccumulatedWithCurrencyEffect: {
@@ -823,10 +847,14 @@ export abstract class PortfolioCalculatorExtended extends PortfolioCalculator {
       if (activity.itemType === 'start') {
         // Take the unit price of the activity as the market price if there are no
         // activities of this symbol before the start date
-        activity.unitPrice =
+        const startUnitPrice =
           indexOfStartActivity === 0
             ? activities[i + 1]?.unitPrice
             : unitPriceAtStartDate;
+
+        if (startUnitPrice) {
+          activity.unitPrice = startUnitPrice;
+        }
       }
 
       if (activity.fee) {
@@ -870,11 +898,11 @@ export abstract class PortfolioCalculatorExtended extends PortfolioCalculator {
 
       if (activity.type === 'BUY') {
         transactionInvestment = activity.quantity
-          .mul(activity.unitPriceInBaseCurrency)
+          .mul(activity.unitPriceInBaseCurrency ?? 0)
           .mul(getFactor(activity.type));
 
         transactionInvestmentWithCurrencyEffect = activity.quantity
-          .mul(activity.unitPriceInBaseCurrencyWithCurrencyEffect)
+          .mul(activity.unitPriceInBaseCurrencyWithCurrencyEffect ?? 0)
           .mul(getFactor(activity.type));
 
         totalQuantityFromBuyTransactions =
@@ -958,14 +986,14 @@ export abstract class PortfolioCalculatorExtended extends PortfolioCalculator {
 
       const grossPerformanceFromSell =
         activity.type === 'SELL'
-          ? activity.unitPriceInBaseCurrency
+          ? (activity.unitPriceInBaseCurrency ?? new Big(0))
               .minus(lastAveragePrice)
               .mul(activity.quantity)
           : new Big(0);
 
       const grossPerformanceFromSellWithCurrencyEffect =
         activity.type === 'SELL'
-          ? activity.unitPriceInBaseCurrencyWithCurrencyEffect
+          ? (activity.unitPriceInBaseCurrencyWithCurrencyEffect ?? new Big(0))
               .minus(lastAveragePriceWithCurrencyEffect)
               .mul(activity.quantity)
           : new Big(0);
@@ -1153,28 +1181,35 @@ export abstract class PortfolioCalculatorExtended extends PortfolioCalculator {
     let dividendInBaseCurrencyAtStartDate: number = 0;
     let netPerformanceAtStartDate: number = 0;
     let netPerformanceWithCurrencyEffectAtStartDate: number = 0;
-    let lastTimeWeightedPerformancePercentage: number;
-    let lastTimeWeightedPerformancePercentageWithCurrencyEffect: number;
-    let timeWeightedPerformanceInPercentage: number;
-    let timeWeightedPerformanceInPercentageWithCurrencyEffect: number;
+    let lastTimeWeightedPerformancePercentage: number | undefined;
+    let lastTimeWeightedPerformancePercentageWithCurrencyEffect:
+      number | undefined;
+    let timeWeightedPerformanceInPercentage = 0;
+    let timeWeightedPerformanceInPercentageWithCurrencyEffect = 0;
 
     const endDate = resetHours(end);
     const startDate = resetHours(start);
 
     for (const historicalDataItem of historicalData) {
-      const date = resetHours(parseDate(historicalDataItem.date));
+      const parsedDate = parseDate(historicalDataItem.date);
+
+      if (!parsedDate) {
+        continue;
+      }
+
+      const date = resetHours(parsedDate);
 
       if (!isBefore(date, startDate) && !isAfter(date, endDate)) {
         // Take the values at the start date from the first day of the date
         // range
         if (historicalDataItemsOfDateRange.length === 0) {
           dividendInBaseCurrencyAtStartDate =
-            historicalDataItem.dividendInBaseCurrency;
+            historicalDataItem.dividendInBaseCurrency ?? 0;
 
-          netPerformanceAtStartDate = historicalDataItem.netPerformance;
+          netPerformanceAtStartDate = historicalDataItem.netPerformance ?? 0;
 
           netPerformanceWithCurrencyEffectAtStartDate =
-            historicalDataItem.netPerformanceWithCurrencyEffect;
+            historicalDataItem.netPerformanceWithCurrencyEffect ?? 0;
         }
 
         ({
@@ -1190,23 +1225,33 @@ export abstract class PortfolioCalculatorExtended extends PortfolioCalculator {
           timeWeightedPerformanceInPercentageWithCurrencyEffect
         ));
 
+        const totalInvestment = historicalDataItem.totalInvestment ?? 0;
+        const totalInvestmentValueWithCurrencyEffect =
+          historicalDataItem.totalInvestmentValueWithCurrencyEffect ?? 0;
+        const netPerformance = historicalDataItem.netPerformance ?? 0;
+        const netPerformanceWithCurrencyEffect =
+          historicalDataItem.netPerformanceWithCurrencyEffect ?? 0;
+        const dividendInBaseCurrency =
+          historicalDataItem.dividendInBaseCurrency ?? 0;
+
         historicalDataItemsOfDateRange.push({
           ...historicalDataItem,
           dividendInBaseCurrency:
-            historicalDataItem.dividendInBaseCurrency -
-            dividendInBaseCurrencyAtStartDate,
-          netPerformance:
-            historicalDataItem.netPerformance - netPerformanceAtStartDate,
+            dividendInBaseCurrency - dividendInBaseCurrencyAtStartDate,
+          netPerformance: netPerformance - netPerformanceAtStartDate,
           netPerformanceInPercentage:
-            (historicalDataItem.netPerformance - netPerformanceAtStartDate) /
-            historicalDataItem.totalInvestment,
+            totalInvestment > 0
+              ? (netPerformance - netPerformanceAtStartDate) / totalInvestment
+              : 0,
           netPerformanceWithCurrencyEffect:
-            historicalDataItem.netPerformanceWithCurrencyEffect -
+            netPerformanceWithCurrencyEffect -
             netPerformanceWithCurrencyEffectAtStartDate,
           netPerformanceInPercentageWithCurrencyEffect:
-            (historicalDataItem.netPerformanceWithCurrencyEffect -
-              netPerformanceWithCurrencyEffectAtStartDate) /
-            historicalDataItem.totalInvestmentValueWithCurrencyEffect,
+            totalInvestmentValueWithCurrencyEffect > 0
+              ? (netPerformanceWithCurrencyEffect -
+                  netPerformanceWithCurrencyEffectAtStartDate) /
+                totalInvestmentValueWithCurrencyEffect
+              : 0,
           timeWeightedPerformanceInPercentage,
           timeWeightedPerformanceInPercentageWithCurrencyEffect
         });
@@ -1341,12 +1386,16 @@ export abstract class PortfolioCalculatorExtended extends PortfolioCalculator {
   ) {
     if (
       this.holdings &&
-      Object.keys(this.holdings).some((h) =>
-        isAfter(parseDate(h), subDays(end, 1))
-      ) &&
-      Object.keys(this.holdings).some((h) =>
-        isBefore(parseDate(h), addDays(start, 1))
-      )
+      Object.keys(this.holdings).some((h) => {
+        const parsedDate = parseDate(h);
+
+        return parsedDate ? isAfter(parsedDate, subDays(end, 1)) : false;
+      }) &&
+      Object.keys(this.holdings).some((h) => {
+        const parsedDate = parseDate(h);
+
+        return parsedDate ? isBefore(parsedDate, addDays(start, 1)) : false;
+      })
     ) {
       return this.holdings;
     }
@@ -1429,7 +1478,9 @@ export abstract class PortfolioCalculatorExtended extends PortfolioCalculator {
   }
 
   protected getCurrency(symbol: string): string {
-    return this.getCurrencyFromActivities(this.activities, symbol);
+    return (
+      this.getCurrencyFromActivities(this.activities, symbol) ?? this.currency
+    );
   }
 
   protected getCurrencyFromActivities(
@@ -1437,7 +1488,7 @@ export abstract class PortfolioCalculatorExtended extends PortfolioCalculator {
       | PortfolioCalculatorActivity[]
       | { [symbol: string]: PortfolioCalculatorActivity[] },
     symbol: string
-  ): string {
+  ): string | undefined {
     if (Array.isArray(activitiesBySymbol)) {
       return activitiesBySymbol.find((a) => a.assetProfile.symbol === symbol)
         ?.assetProfile.currency;
@@ -1455,12 +1506,10 @@ export abstract class PortfolioCalculatorExtended extends PortfolioCalculator {
     start: Date,
     end: Date
   ) {
-    const transactionDates = Object.keys(investmentByDate).sort();
-    const dates = eachDayOfInterval({ start, end }, { step: 1 })
-      .map((date) => {
-        return resetHours(date);
-      })
-      .sort((a, b) => a.getTime() - b.getTime());
+    const transactionDates = new Set(Object.keys(investmentByDate));
+    const dates = eachDayOfInterval({ start, end }, { step: 1 }).map((date) => {
+      return resetHours(date);
+    });
     const currentHoldings: { [date: string]: { [symbol: string]: Big } } = {};
 
     this.calculateInitialHoldings(investmentByDate, start, currentHoldings);
@@ -1468,7 +1517,7 @@ export abstract class PortfolioCalculatorExtended extends PortfolioCalculator {
     for (let i = 1; i < dates.length; i++) {
       const dateString = format(dates[i], DATE_FORMAT);
       const previousDateString = format(dates[i - 1], DATE_FORMAT);
-      if (transactionDates.some((d) => d === dateString)) {
+      if (transactionDates.has(dateString)) {
         const holdings = { ...currentHoldings[previousDateString] };
         investmentByDate[dateString].forEach((trade) => {
           holdings[trade.assetProfile.symbol] ??= this.ZERO;
@@ -1575,21 +1624,22 @@ export abstract class PortfolioCalculatorExtended extends PortfolioCalculator {
   }
 
   private calculateTimeWeightedPerformance(
-    lastTimeWeightedPerformancePercentage: number,
+    lastTimeWeightedPerformancePercentage: number | undefined,
     historicalDataItem: HistoricalDataItem,
-    lastTimeWeightedPerformancePercentageWithCurrencyEffect: number,
+    lastTimeWeightedPerformancePercentageWithCurrencyEffect: number | undefined,
     timeWeightedPerformanceInPercentage: number,
     timeWeightedPerformanceInPercentageWithCurrencyEffect: number
   ): {
     timeWeightedPerformanceInPercentage: number;
     timeWeightedPerformanceInPercentageWithCurrencyEffect: number;
-    lastTimeWeightedPerformancePercentage: number;
-    lastTimeWeightedPerformancePercentageWithCurrencyEffect: number;
+    lastTimeWeightedPerformancePercentage: number | undefined;
+    lastTimeWeightedPerformancePercentageWithCurrencyEffect: number | undefined;
   } {
     timeWeightedPerformanceInPercentage =
       lastTimeWeightedPerformancePercentage !== undefined
         ? (1 + timeWeightedPerformanceInPercentage) *
-            ((1 + historicalDataItem.timeWeightedPerformanceInPercentage) /
+            ((1 +
+              (historicalDataItem.timeWeightedPerformanceInPercentage ?? 0)) /
               (1 + lastTimeWeightedPerformancePercentage)) -
           1
         : 0;
@@ -1597,7 +1647,8 @@ export abstract class PortfolioCalculatorExtended extends PortfolioCalculator {
       lastTimeWeightedPerformancePercentageWithCurrencyEffect !== undefined
         ? (1 + timeWeightedPerformanceInPercentageWithCurrencyEffect) *
             ((1 +
-              historicalDataItem.timeWeightedPerformanceInPercentageWithCurrencyEffect) /
+              (historicalDataItem.timeWeightedPerformanceInPercentageWithCurrencyEffect ??
+                0)) /
               (1 + lastTimeWeightedPerformancePercentageWithCurrencyEffect)) -
           1
         : 0;

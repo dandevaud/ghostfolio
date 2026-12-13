@@ -2,6 +2,7 @@ import { GfPortfolioPerformanceComponent } from '@ghostfolio/client/components/p
 import { LayoutService } from '@ghostfolio/client/core/layout.service';
 import { ImpersonationStorageService } from '@ghostfolio/client/services/impersonation-storage.service';
 import { UserService } from '@ghostfolio/client/services/user/user.service';
+import { isTimeWeightedPerformanceChart } from '@ghostfolio/common/calculation-helper';
 import {
   DEFAULT_CURRENCY,
   DEFAULT_DATE_RANGE,
@@ -210,12 +211,24 @@ export class GfHomeOverviewComponent implements OnInit {
         this.errors.set(errors ?? []);
         this.performance.set(performance);
 
+        const isTimeWeightedChart = isTimeWeightedPerformanceChart(
+          userSettings?.performanceCalculationType
+        );
+
         this.historicalDataItems.set(
           chart?.map(
-            ({ date, netPerformanceInPercentageWithCurrencyEffect }) => {
+            ({
+              date,
+              netPerformanceInPercentageWithCurrencyEffect,
+              timeWeightedPerformanceInPercentageWithCurrencyEffect
+            }) => {
+              const percentageInDecimal = isTimeWeightedChart
+                ? timeWeightedPerformanceInPercentageWithCurrencyEffect
+                : netPerformanceInPercentageWithCurrencyEffect;
+
               return {
                 date,
-                value: (netPerformanceInPercentageWithCurrencyEffect ?? 0) * 100
+                value: (percentageInDecimal ?? 0) * 100
               };
             }
           ) ?? null

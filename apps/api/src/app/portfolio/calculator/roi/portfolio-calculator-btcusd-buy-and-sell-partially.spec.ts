@@ -6,6 +6,7 @@ import {
 import { PortfolioCalculatorFactory } from '@ghostfolio/api/app/portfolio/calculator/portfolio-calculator.factory';
 import { CurrentRateService } from '@ghostfolio/api/app/portfolio/current-rate.service';
 import { CurrentRateServiceMock } from '@ghostfolio/api/app/portfolio/current-rate.service.mock';
+import { parseRequiredDate } from '@ghostfolio/api/helper/date.test-utils';
 import { ConfigurationService } from '@ghostfolio/api/services/configuration/configuration.service';
 import { ExchangeRateDataService } from '@ghostfolio/api/services/exchange-rate-data/exchange-rate-data.service';
 import { ExchangeRateDataServiceMock } from '@ghostfolio/api/services/exchange-rate-data/exchange-rate-data.service.mock';
@@ -14,7 +15,6 @@ import { PortfolioSnapshotServiceMock } from '@ghostfolio/api/services/queues/po
 import { RedisCacheService } from '@ghostfolio/api/services/redis-cache/redis-cache.service';
 import { RedisCacheServiceMock } from '@ghostfolio/api/services/redis-cache/redis-cache.service.mock';
 import { getIntervalFromDateRange } from '@ghostfolio/common/calculation-helper';
-import { parseDate } from '@ghostfolio/common/helper';
 import { PerformanceCalculationType } from '@ghostfolio/common/types/performance-calculation-type.type';
 
 import { Big } from 'big.js';
@@ -95,8 +95,10 @@ describe('PortfolioCalculator (ROI)', () => {
   });
 
   describe('get current positions', () => {
-    it.only('with BTCUSD buy and sell partially', async () => {
-      jest.useFakeTimers().setSystemTime(parseDate('2018-01-01').getTime());
+    it('with BTCUSD buy and sell partially', async () => {
+      jest
+        .useFakeTimers()
+        .setSystemTime(parseRequiredDate('2018-01-01').getTime());
 
       const { activities, userCurrency } = loadActivitiesFromExportFile(
         'btcusd-buy-and-sell-partially.json'
@@ -303,8 +305,10 @@ describe('PortfolioCalculator (ROI)', () => {
       expect(chart[0].date).toBe('2016-12-31');
     });
 
-    it.only('with BTCUSD buy and sell partially and fewer chart items', async () => {
-      jest.useFakeTimers().setSystemTime(parseDate('2018-01-01').getTime());
+    it('with BTCUSD buy and sell partially and fewer chart items', async () => {
+      jest
+        .useFakeTimers()
+        .setSystemTime(parseRequiredDate('2018-01-01').getTime());
 
       const environmentConfigurationService = new ConfigurationService();
 

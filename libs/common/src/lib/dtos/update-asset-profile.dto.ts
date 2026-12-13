@@ -63,6 +63,7 @@ export class UpdateAssetProfileDto {
   dataSource?: DataSource;
 
   @IsArray()
+  @IsObject({ each: true })
   @IsOptional()
   @Type(() => HoldingDto)
   @ValidateNested({ each: true })

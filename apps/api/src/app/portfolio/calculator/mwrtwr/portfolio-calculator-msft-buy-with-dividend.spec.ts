@@ -153,7 +153,7 @@ describe('PortfolioCalculator', () => {
 
       const portfolioCalculator = portfolioCalculatorFactory.createCalculator({
         activities,
-        calculationType: PerformanceCalculationType.ROITWR,
+        calculationType: PerformanceCalculationType.MWRTWR,
         currency: 'USD',
         userId: userDummyData.id
       });
@@ -170,6 +170,10 @@ describe('PortfolioCalculator', () => {
             dataSource: 'YAHOO',
             dividend: new Big('0.62'),
             dividendInBaseCurrency: new Big('0.62'),
+            dividendYieldPercent: new Big('0.001144362748184'),
+            dividendYieldPercentWithCurrencyEffect: new Big(
+              '0.001144362748184'
+            ),
             fee: new Big('19'),
             grossPerformance: new Big('33.87'),
             grossPerformancePercentage: new Big('0.11343693482483756447'),
@@ -182,9 +186,9 @@ describe('PortfolioCalculator', () => {
             marketPrice: 331.83,
             marketPriceInBaseCurrency: 331.83,
             netPerformance: new Big('14.87'),
-            netPerformancePercentage: new Big('0.04980239801728180052'),
+            netPerformancePercentage: new Big('0.04690580568646885'),
             netPerformancePercentageWithCurrencyEffectMap: {
-              max: new Big('0.04980239801728180052')
+              max: new Big('0.04690580568646885')
             },
             netPerformanceWithCurrencyEffectMap: {
               '1d': new Big('-5.39'),
@@ -209,6 +213,68 @@ describe('PortfolioCalculator', () => {
           totalInvestmentValueWithCurrencyEffect: 298.58
         })
       );
+    });
+
+    it('with MSFT and BALN buys on the same day, computes the holding balances lazily and sorted by symbol', () => {
+      jest.useFakeTimers().setSystemTime(parseDate('2023-07-10').getTime());
+
+      const activities: Activity[] = [
+        {
+          ...activityDummyData,
+          date: new Date('2021-09-16'),
+          feeInAssetProfileCurrency: 0,
+          feeInBaseCurrency: 0,
+          quantity: 1,
+          assetProfile: {
+            ...assetProfileDummyData,
+            currency: 'USD',
+            dataSource: 'YAHOO',
+            name: 'Microsoft Inc.',
+            symbol: 'MSFT'
+          },
+          type: 'BUY',
+          unitPriceInAssetProfileCurrency: 298.58
+        },
+        {
+          ...activityDummyData,
+          date: new Date('2021-09-16'),
+          feeInAssetProfileCurrency: 0,
+          feeInBaseCurrency: 0,
+          quantity: 2,
+          assetProfile: {
+            ...assetProfileDummyData,
+            currency: 'CHF',
+            dataSource: 'YAHOO',
+            name: 'Baloise Holding AG',
+            symbol: 'BALN.SW'
+          },
+          type: 'BUY',
+          unitPriceInAssetProfileCurrency: 100
+        }
+      ];
+
+      const portfolioCalculator = portfolioCalculatorFactory.createCalculator({
+        activities,
+        calculationType: PerformanceCalculationType.MWRTWR,
+        currency: 'USD',
+        userId: userDummyData.id
+      });
+
+      // The holding balances are computed on demand, not in the constructor
+      const holdingBalancesByDate =
+        portfolioCalculator.getHoldingBalancesByDate();
+
+      expect(holdingBalancesByDate).toHaveLength(1);
+      expect(holdingBalancesByDate[0].date).toEqual('2021-09-16');
+      expect(
+        holdingBalancesByDate[0].holdings.map(({ symbol }) => {
+          return symbol;
+        })
+      ).toEqual(['BALN.SW', 'MSFT']);
+
+      expect(portfolioCalculator.getInvestments()).toEqual([
+        { date: '2021-09-16', investment: new Big('498.58') }
+      ]);
     });
   });
 });
