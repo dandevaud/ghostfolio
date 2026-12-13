@@ -24,7 +24,7 @@ import { PerformanceCalculationType } from '@ghostfolio/common/types/performance
 
 import { Big } from 'big.js';
 import { endOfDay, format, subDays } from 'date-fns';
-import { mapValues } from 'lodash-es';
+import { mapValues, sortedLastIndex } from 'lodash-es';
 
 import { PortfolioCalculatorActivityItem } from '../../interfaces/portfolio-calculator-activity-item.interface';
 
@@ -296,6 +296,10 @@ export class MwrTwrPortfolioCalculator extends PortfolioCalculatorExtended {
       [key: DateRange]: Big;
     } = {};
 
+    const sortedCurrentValueDatesWithCurrencyEffect = Object.keys(
+      currentValuesWithCurrencyEffect
+    ).sort();
+
     for (const { dateRange, endDateString, startDateString } of dateRanges) {
       const netPerformanceWithCurrencyEffect =
         holdingPerformance.netPerformanceValuesWithCurrencyEffect[
@@ -310,6 +314,7 @@ export class MwrTwrPortfolioCalculator extends PortfolioCalculatorExtended {
 
       let investmentBasis = this.getValueAtDate({
         dateString: startDateString,
+        sortedDates: sortedCurrentValueDatesWithCurrencyEffect,
         values: currentValuesWithCurrencyEffect
       });
 
@@ -417,6 +422,22 @@ export class MwrTwrPortfolioCalculator extends PortfolioCalculatorExtended {
 
     const todayDateString = format(new Date(), DATE_FORMAT);
 
+    const sortedExchangeRateDates: { [currencyPair: string]: string[] } = {};
+    const sortedCurrentExchangeRateDates: { [currencyPair: string]: string[] } =
+      {};
+
+    for (const currencyPair of Object.keys(exchangeRatesByCurrency)) {
+      sortedExchangeRateDates[currencyPair] = Object.keys(
+        exchangeRatesByCurrency[currencyPair]
+      ).sort();
+    }
+
+    for (const currencyPair of Object.keys(currentExchangeRatesByCurrency)) {
+      sortedCurrentExchangeRateDates[currencyPair] = Object.keys(
+        currentExchangeRatesByCurrency[currencyPair]
+      ).sort();
+    }
+
     const assetCashFlows: XirrCashFlow[] = [];
     const cashFlowsWithCurrencyEffect: XirrCashFlow[] = [];
 
@@ -438,13 +459,15 @@ export class MwrTwrPortfolioCalculator extends PortfolioCalculatorExtended {
       const exchangeRate = this.getExchangeRateForDate({
         dateString: activity.date,
         exchangeRatesByCurrency,
-        fromCurrency
+        fromCurrency,
+        sortedExchangeRateDates
       });
 
       const currentExchangeRate = this.getExchangeRateForDate({
         dateString: todayDateString,
         exchangeRatesByCurrency: currentExchangeRatesByCurrency,
-        fromCurrency
+        fromCurrency,
+        sortedExchangeRateDates: sortedCurrentExchangeRateDates
       });
 
       this.addCashFlow({
@@ -591,28 +614,35 @@ export class MwrTwrPortfolioCalculator extends PortfolioCalculatorExtended {
   private getExchangeRateForDate({
     dateString,
     exchangeRatesByCurrency,
-    fromCurrency
+    fromCurrency,
+    sortedExchangeRateDates
   }: {
     dateString: string;
     exchangeRatesByCurrency: ExchangeRatesByCurrency;
     fromCurrency: string;
+    sortedExchangeRateDates?: { [currencyPair: string]: string[] };
   }) {
     if (fromCurrency === this.currency) {
       return 1;
     }
 
+    const currencyPair = `${fromCurrency}${this.currency}`;
+
     return this.getNearestExchangeRate({
       dateString,
-      exchangeRates: exchangeRatesByCurrency[`${fromCurrency}${this.currency}`]
+      exchangeRates: exchangeRatesByCurrency[currencyPair],
+      sortedDates: sortedExchangeRateDates?.[currencyPair]
     });
   }
 
   private getNearestExchangeRate({
     dateString,
-    exchangeRates
+    exchangeRates,
+    sortedDates
   }: {
     dateString: string;
     exchangeRates: { [dateString: string]: number } | undefined;
+    sortedDates?: string[];
   }): number {
     if (!exchangeRates) {
       return 1;
@@ -622,28 +652,31 @@ export class MwrTwrPortfolioCalculator extends PortfolioCalculatorExtended {
       return exchangeRates[dateString];
     }
 
-    const sortedDates = Object.keys(exchangeRates).sort();
+    const dates = sortedDates ?? Object.keys(exchangeRates).sort();
+    const index = sortedLastIndex(dates, dateString);
 
-    for (let i = sortedDates.length - 1; i >= 0; i -= 1) {
-      if (sortedDates[i] <= dateString) {
-        return exchangeRates[sortedDates[i]];
-      }
+    if (index > 0) {
+      return exchangeRates[dates[index - 1]];
     }
 
-    return sortedDates.length > 0 ? exchangeRates[sortedDates[0]] : 1;
+    return dates.length > 0 ? exchangeRates[dates[0]] : 1;
   }
 
   private getMoneyWeightedReturnOfHolding({
     activities,
+    currentValueDates,
     currentValues,
     endDateString,
+    exchangeRateDates,
     exchangeRates,
     startDateString,
     withCurrencyEffect
   }: {
     activities: PortfolioCalculatorActivityItem[];
+    currentValueDates: string[];
     currentValues: { [date: string]: Big };
     endDateString: string;
+    exchangeRateDates: string[];
     exchangeRates: { [dateString: string]: number };
     startDateString: string;
     withCurrencyEffect: boolean;
@@ -653,6 +686,7 @@ export class MwrTwrPortfolioCalculator extends PortfolioCalculatorExtended {
 
     const valueAtStartDate = this.getValueAtDate({
       dateString: startDateString,
+      sortedDates: currentValueDates,
       values: currentValues
     });
 
@@ -666,8 +700,6 @@ export class MwrTwrPortfolioCalculator extends PortfolioCalculatorExtended {
     for (const activity of activities) {
       if (
         activity.itemType ||
-        activity.date <= startDateString ||
-        activity.date > endDateString ||
         !MwrTwrPortfolioCalculator.CASH_FLOW_ACTIVITY_TYPES.has(activity.type)
       ) {
         continue;
@@ -675,7 +707,8 @@ export class MwrTwrPortfolioCalculator extends PortfolioCalculatorExtended {
 
       const exchangeRate = this.getNearestExchangeRate({
         dateString: withCurrencyEffect ? activity.date : currentDateString,
-        exchangeRates
+        exchangeRates,
+        sortedDates: exchangeRateDates
       });
 
       this.addCashFlow({
@@ -691,6 +724,7 @@ export class MwrTwrPortfolioCalculator extends PortfolioCalculatorExtended {
 
     const valueAtEndDate = this.getValueAtDate({
       dateString: endDateString,
+      sortedDates: currentValueDates,
       values: currentValues
     });
 
@@ -726,13 +760,31 @@ export class MwrTwrPortfolioCalculator extends PortfolioCalculatorExtended {
   } {
     const moneyWeightedReturnByDateRange: { [key: DateRange]: Big } = {};
 
+    const currentValueDates = Object.keys(currentValues).sort();
+    const currentValueDatesWithCurrencyEffect = Object.keys(
+      currentValuesWithCurrencyEffect
+    ).sort();
+    const exchangeRateDates = exchangeRates
+      ? Object.keys(exchangeRates).sort()
+      : [];
+    const activityDates = activities.map(({ date }) => {
+      return date;
+    });
+
     let assetReturn: Big | undefined;
 
     for (const { dateRange, endDateString, startDateString } of dateRanges) {
+      const activitiesInRange = activities.slice(
+        sortedLastIndex(activityDates, startDateString),
+        sortedLastIndex(activityDates, endDateString)
+      );
+
       const withCurrencyEffectReturn = this.getMoneyWeightedReturnOfHolding({
-        activities,
+        activities: activitiesInRange,
+        currentValueDates: currentValueDatesWithCurrencyEffect,
         currentValues: currentValuesWithCurrencyEffect,
         endDateString,
+        exchangeRateDates,
         exchangeRates,
         startDateString,
         withCurrencyEffect: true
@@ -748,9 +800,11 @@ export class MwrTwrPortfolioCalculator extends PortfolioCalculatorExtended {
 
       if (dateRange === 'max') {
         const assetReturnOfHolding = this.getMoneyWeightedReturnOfHolding({
-          activities,
+          activities: activitiesInRange,
+          currentValueDates,
           currentValues,
           endDateString,
+          exchangeRateDates,
           exchangeRates,
           startDateString,
           withCurrencyEffect: false
@@ -773,19 +827,17 @@ export class MwrTwrPortfolioCalculator extends PortfolioCalculatorExtended {
 
   private getValueAtDate({
     dateString,
+    sortedDates,
     values
   }: {
     dateString: string;
+    sortedDates?: string[];
     values: { [date: string]: Big };
   }): Big {
-    const latestDate = Object.keys(values)
-      .filter((date) => {
-        return date <= dateString;
-      })
-      .sort()
-      .at(-1);
+    const dates = sortedDates ?? Object.keys(values).sort();
+    const index = sortedLastIndex(dates, dateString);
 
-    return latestDate ? (values[latestDate] ?? this.ZERO) : this.ZERO;
+    return index > 0 ? (values[dates[index - 1]] ?? this.ZERO) : this.ZERO;
   }
 
   private getInvestedCapitalByDate({

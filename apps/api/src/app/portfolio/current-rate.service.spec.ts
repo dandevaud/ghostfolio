@@ -135,7 +135,10 @@ describe('CurrentRateService', () => {
       {} as RedisCacheService
     );
 
-    marketDataService = new MarketDataService({} as PrismaService);
+    marketDataService = new MarketDataService(
+      {} as PrismaService,
+      {} as RedisCacheService
+    );
 
     currentRateService = new CurrentRateService(
       activitiesService,

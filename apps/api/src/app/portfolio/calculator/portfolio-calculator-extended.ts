@@ -457,15 +457,25 @@ export abstract class PortfolioCalculatorExtended extends PortfolioCalculator {
     const assetProfileIdentifiers = Object.keys(valuesByAssetProfileIdentifier);
 
     for (const dateString of chartDates) {
-      let totalTimeWeightedInvestmentValue = this.ZERO;
-      let totalTimeWeightedInvestmentValueWithCurrencyEffect = this.ZERO;
+      let accumulatedInvestmentValueWithCurrencyEffect = this.ZERO;
+      let accumulatedTotalAverageInvestmentValue = this.ZERO;
+      let accumulatedTotalAverageInvestmentValueWithCurrencyEffect = this.ZERO;
+      let accumulatedTotalCashValueWithCurrencyEffect = this.ZERO;
+      let accumulatedTotalCurrentValue = this.ZERO;
+      let accumulatedTotalCurrentValueWithCurrencyEffect = this.ZERO;
+      let accumulatedTotalDividendValueWithCurrencyEffect = this.ZERO;
+      let accumulatedTotalInvestmentValue = this.ZERO;
+      let accumulatedTotalInvestmentValueWithCurrencyEffect = this.ZERO;
+      let accumulatedTotalNetPerformanceValue = this.ZERO;
+      let accumulatedTotalNetPerformanceValueWithCurrencyEffect = this.ZERO;
+      let accumulatedTotalNetWorthValueWithCurrencyEffect = this.ZERO;
 
       for (const assetProfileIdentifier of assetProfileIdentifiers) {
         const assetProfileValues =
           valuesByAssetProfileIdentifier[assetProfileIdentifier];
 
         const currentValue =
-          assetProfileValues.currentValues?.[dateString] ?? new Big(0);
+          assetProfileValues.currentValues?.[dateString] ?? this.ZERO;
 
         const currentValueWithCurrencyEffect =
           assetProfileValues.currentValuesWithCurrencyEffect?.[dateString] ??
@@ -500,75 +510,75 @@ export abstract class PortfolioCalculatorExtended extends PortfolioCalculator {
             dateString
           ] ?? this.ZERO;
 
-        const timeWeightedInvestmentValue =
-          assetProfileValues.investmentValuesAccumulated?.[dateString] ??
-          this.ZERO;
-        const timeWeightedInvestmentValueWithCurrencyEffect =
-          assetProfileValues.investmentValuesAccumulatedWithCurrencyEffect?.[
-            dateString
-          ] ?? this.ZERO;
+        accumulatedInvestmentValueWithCurrencyEffect =
+          accumulatedInvestmentValueWithCurrencyEffect.add(
+            investmentValueWithCurrencyEffect
+          );
+        accumulatedTotalAverageInvestmentValue =
+          accumulatedTotalAverageInvestmentValue.add(averageInvestmentValue);
+        accumulatedTotalAverageInvestmentValueWithCurrencyEffect =
+          accumulatedTotalAverageInvestmentValueWithCurrencyEffect.add(
+            averageInvestmentValueWithCurrencyEffect
+          );
 
-        accumulatedValuesByDate[dateString] = {
-          investmentValueWithCurrencyEffect: (
-            accumulatedValuesByDate[dateString]
-              ?.investmentValueWithCurrencyEffect ?? new Big(0)
-          ).add(investmentValueWithCurrencyEffect),
-          totalAverageInvestmentValue: (
-            accumulatedValuesByDate[dateString]?.totalAverageInvestmentValue ??
-            new Big(0)
-          ).add(averageInvestmentValue),
-          totalAverageInvestmentValueWithCurrencyEffect: (
-            accumulatedValuesByDate[dateString]
-              ?.totalAverageInvestmentValueWithCurrencyEffect ?? new Big(0)
-          ).add(averageInvestmentValueWithCurrencyEffect),
-          totalCashValueWithCurrencyEffect: (
-            accumulatedValuesByDate[dateString]
-              ?.totalCashValueWithCurrencyEffect ?? new Big(0)
-          ).add(
-            cashAssetProfileIdentifiers.has(assetProfileIdentifier)
-              ? netWorthValueWithCurrencyEffect
-              : new Big(0)
-          ),
-          totalCurrentValue: (
-            accumulatedValuesByDate[dateString]?.totalCurrentValue ?? new Big(0)
-          ).add(currentValue),
-          totalCurrentValueWithCurrencyEffect: (
-            accumulatedValuesByDate[dateString]
-              ?.totalCurrentValueWithCurrencyEffect ?? new Big(0)
-          ).add(currentValueWithCurrencyEffect),
-          totalDividendValueWithCurrencyEffect: (
-            accumulatedValuesByDate[dateString]
-              ?.totalDividendValueWithCurrencyEffect ?? new Big(0)
-          ).add(dividendValueWithCurrencyEffect),
-          totalInvestmentValue: (
-            accumulatedValuesByDate[dateString]?.totalInvestmentValue ??
-            new Big(0)
-          ).add(investmentValueAccumulated),
-          totalInvestmentValueWithCurrencyEffect: (
-            accumulatedValuesByDate[dateString]
-              ?.totalInvestmentValueWithCurrencyEffect ?? new Big(0)
-          ).add(investmentValueAccumulatedWithCurrencyEffect),
-          totalNetPerformanceValue: (
-            accumulatedValuesByDate[dateString]?.totalNetPerformanceValue ??
-            new Big(0)
-          ).add(netPerformanceValue),
-          totalNetPerformanceValueWithCurrencyEffect: (
-            accumulatedValuesByDate[dateString]
-              ?.totalNetPerformanceValueWithCurrencyEffect ?? new Big(0)
-          ).add(netPerformanceValueWithCurrencyEffect),
-          totalNetWorthValueWithCurrencyEffect: (
-            accumulatedValuesByDate[dateString]
-              ?.totalNetWorthValueWithCurrencyEffect ?? new Big(0)
-          ).add(netWorthValueWithCurrencyEffect)
-        };
-        totalTimeWeightedInvestmentValue = totalTimeWeightedInvestmentValue.add(
-          timeWeightedInvestmentValue
+        if (cashAssetProfileIdentifiers.has(assetProfileIdentifier)) {
+          accumulatedTotalCashValueWithCurrencyEffect =
+            accumulatedTotalCashValueWithCurrencyEffect.add(
+              netWorthValueWithCurrencyEffect
+            );
+        }
+
+        accumulatedTotalCurrentValue =
+          accumulatedTotalCurrentValue.add(currentValue);
+        accumulatedTotalCurrentValueWithCurrencyEffect =
+          accumulatedTotalCurrentValueWithCurrencyEffect.add(
+            currentValueWithCurrencyEffect
+          );
+        accumulatedTotalDividendValueWithCurrencyEffect =
+          accumulatedTotalDividendValueWithCurrencyEffect.add(
+            dividendValueWithCurrencyEffect
+          );
+        accumulatedTotalInvestmentValue = accumulatedTotalInvestmentValue.add(
+          investmentValueAccumulated
         );
-        totalTimeWeightedInvestmentValueWithCurrencyEffect =
-          totalTimeWeightedInvestmentValueWithCurrencyEffect.add(
-            timeWeightedInvestmentValueWithCurrencyEffect
+        accumulatedTotalInvestmentValueWithCurrencyEffect =
+          accumulatedTotalInvestmentValueWithCurrencyEffect.add(
+            investmentValueAccumulatedWithCurrencyEffect
+          );
+        accumulatedTotalNetPerformanceValue =
+          accumulatedTotalNetPerformanceValue.add(netPerformanceValue);
+        accumulatedTotalNetPerformanceValueWithCurrencyEffect =
+          accumulatedTotalNetPerformanceValueWithCurrencyEffect.add(
+            netPerformanceValueWithCurrencyEffect
+          );
+        accumulatedTotalNetWorthValueWithCurrencyEffect =
+          accumulatedTotalNetWorthValueWithCurrencyEffect.add(
+            netWorthValueWithCurrencyEffect
           );
       }
+
+      accumulatedValuesByDate[dateString] = {
+        investmentValueWithCurrencyEffect:
+          accumulatedInvestmentValueWithCurrencyEffect,
+        totalAverageInvestmentValue: accumulatedTotalAverageInvestmentValue,
+        totalAverageInvestmentValueWithCurrencyEffect:
+          accumulatedTotalAverageInvestmentValueWithCurrencyEffect,
+        totalCashValueWithCurrencyEffect:
+          accumulatedTotalCashValueWithCurrencyEffect,
+        totalCurrentValue: accumulatedTotalCurrentValue,
+        totalCurrentValueWithCurrencyEffect:
+          accumulatedTotalCurrentValueWithCurrencyEffect,
+        totalDividendValueWithCurrencyEffect:
+          accumulatedTotalDividendValueWithCurrencyEffect,
+        totalInvestmentValue: accumulatedTotalInvestmentValue,
+        totalInvestmentValueWithCurrencyEffect:
+          accumulatedTotalInvestmentValueWithCurrencyEffect,
+        totalNetPerformanceValue: accumulatedTotalNetPerformanceValue,
+        totalNetPerformanceValueWithCurrencyEffect:
+          accumulatedTotalNetPerformanceValueWithCurrencyEffect,
+        totalNetWorthValueWithCurrencyEffect:
+          accumulatedTotalNetWorthValueWithCurrencyEffect
+      };
     }
 
     const positionsIncludedInHoldings = positions
@@ -1495,12 +1505,10 @@ export abstract class PortfolioCalculatorExtended extends PortfolioCalculator {
     start: Date,
     end: Date
   ) {
-    const transactionDates = Object.keys(investmentByDate).sort();
-    const dates = eachDayOfInterval({ start, end }, { step: 1 })
-      .map((date) => {
-        return resetHours(date);
-      })
-      .sort((a, b) => a.getTime() - b.getTime());
+    const transactionDates = new Set(Object.keys(investmentByDate));
+    const dates = eachDayOfInterval({ start, end }, { step: 1 }).map((date) => {
+      return resetHours(date);
+    });
     const currentHoldings: { [date: string]: { [symbol: string]: Big } } = {};
 
     this.calculateInitialHoldings(investmentByDate, start, currentHoldings);
@@ -1508,7 +1516,7 @@ export abstract class PortfolioCalculatorExtended extends PortfolioCalculator {
     for (let i = 1; i < dates.length; i++) {
       const dateString = format(dates[i], DATE_FORMAT);
       const previousDateString = format(dates[i - 1], DATE_FORMAT);
-      if (transactionDates.some((d) => d === dateString)) {
+      if (transactionDates.has(dateString)) {
         const holdings = { ...currentHoldings[previousDateString] };
         investmentByDate[dateString].forEach((trade) => {
           holdings[trade.assetProfile.symbol] ??= this.ZERO;

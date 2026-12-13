@@ -103,7 +103,16 @@ export abstract class PortfolioCalculator {
   protected endDate: Date;
   protected exchangeRateDataService: ExchangeRateDataService;
   protected filters: Filter[];
-  protected holdingBalancesByDate: HoldingBalancesAtDate[];
+  private dateRangesCache?: {
+    dateRanges: DateRangeInterval[];
+    key: string;
+  };
+  private holdingBalancesByDateComputed = false;
+  private holdingBalancesByDateValue: HoldingBalancesAtDate[] = [];
+  private marketPriceDatesByMarketSymbolMap = new WeakMap<
+    object,
+    { [assetProfileIdentifier: string]: string[] }
+  >();
   protected portfolioSnapshotService: PortfolioSnapshotService;
   protected redisCacheService: RedisCacheService;
   protected snapshot: PortfolioSnapshot;
@@ -213,8 +222,6 @@ export abstract class PortfolioCalculator {
     this.endDate = endOfDay(endDate);
     this.startDate = startOfDay(startDate);
 
-    this.computeHoldingBalancesByDate();
-
     this.snapshotPromise = this.usePortfolioSnapshotCache
       ? this.initialize()
       : this.computeSnapshot().then((snapshot) => {
@@ -225,6 +232,14 @@ export abstract class PortfolioCalculator {
     // in case the snapshot promise is never awaited. Consumers awaiting it
     // still receive the error.
     this.snapshotPromise.catch(() => undefined);
+  }
+
+  protected get holdingBalancesByDate(): HoldingBalancesAtDate[] {
+    if (!this.holdingBalancesByDateComputed) {
+      this.computeHoldingBalancesByDate();
+    }
+
+    return this.holdingBalancesByDateValue;
   }
 
   protected abstract calculateOverallPerformance({
@@ -838,11 +853,10 @@ export abstract class PortfolioCalculator {
 
     // Carry forward the market prices of all dates, not only of the chart
     // dates, as sparse market data (e.g. MANUAL) can be between two chart dates
-    const marketPriceDates = Object.keys(marketSymbolMap)
-      .filter((date) => {
-        return !!marketSymbolMap[date][assetProfileIdentifier];
-      })
-      .sort();
+    const marketPriceDates = this.getMarketPriceDates({
+      assetProfileIdentifier,
+      marketSymbolMap
+    });
 
     let indexOfMarketPriceDate = 0;
 
@@ -1668,37 +1682,7 @@ export abstract class PortfolioCalculator {
       fees.minus(feesAtStartDate)
     );
 
-    const dateRanges = (
-      [
-        '1d',
-        '1y',
-        '5y',
-        'max',
-        'mtd',
-        'wtd',
-        'ytd',
-        ...eachYearOfInterval({ end, start })
-          .filter((date) => {
-            return !isThisYear(date);
-          })
-          .map((date) => {
-            return format(date, 'yyyy');
-          })
-      ] as DateRange[]
-    ).map((dateRange): DateRangeInterval => {
-      const dateInterval = getIntervalFromDateRange({ dateRange });
-      let startDateOfDateRange = dateInterval.startDate;
-
-      if (isBefore(startDateOfDateRange, start)) {
-        startDateOfDateRange = start;
-      }
-
-      return {
-        dateRange,
-        endDateString: format(dateInterval.endDate, DATE_FORMAT),
-        startDateString: format(startDateOfDateRange, DATE_FORMAT)
-      };
-    });
+    const dateRanges = this.getDateRanges({ end, start });
 
     const netPerformanceWithCurrencyEffectMap: {
       [key: DateRange]: Big;
@@ -2118,13 +2102,26 @@ export abstract class PortfolioCalculator {
 
   @LogPerformance
   protected computeHoldingBalancesByDate() {
-    this.holdingBalancesByDate = [];
+    const holdingBalancesByDate: HoldingBalancesAtDate[] = [];
+
     const holdingBalancesByAssetProfileIdentifier: {
       [assetProfileIdentifier: string]: HoldingBalance;
     } = {};
 
-    let lastDate: string | null = null;
-    let latestHoldingBalances: HoldingBalancesAtDate | null = null;
+    let currentDate: string | null = null;
+
+    const addHoldingBalancesAtDate = (date: string) => {
+      const holdings = Object.values(
+        holdingBalancesByAssetProfileIdentifier
+      ).sort((a, b) => {
+        return (
+          a.symbol?.localeCompare(b.symbol) ||
+          a.dataSource?.localeCompare(b.dataSource)
+        );
+      });
+
+      holdingBalancesByDate.push({ date, holdings });
+    };
 
     for (const {
       assetProfile,
@@ -2136,6 +2133,16 @@ export abstract class PortfolioCalculator {
       type,
       unitPrice
     } of this.activities) {
+      // Snapshot the holdings of the previous date before applying the first
+      // activity of a new date. The map still holds the state at the end of the
+      // previous date at this point.
+      if (currentDate === null) {
+        currentDate = date;
+      } else if (date !== currentDate) {
+        addHoldingBalancesAtDate(currentDate);
+        currentDate = date;
+      }
+
       let holdingBalance: HoldingBalance;
 
       const assetSubClass = assetProfile.assetSubClass;
@@ -2227,32 +2234,14 @@ export abstract class PortfolioCalculator {
 
       holdingBalancesByAssetProfileIdentifier[assetProfileIdentifier] =
         holdingBalance;
-
-      const holdings = (latestHoldingBalances?.holdings ?? []).filter(
-        (holding) => {
-          return getAssetProfileIdentifier(holding) !== assetProfileIdentifier;
-        }
-      );
-
-      holdings.push(holdingBalance);
-
-      holdings.sort((a, b) => {
-        return (
-          a.symbol?.localeCompare(b.symbol) ||
-          a.dataSource?.localeCompare(b.dataSource)
-        );
-      });
-
-      if (lastDate !== date || latestHoldingBalances === null) {
-        latestHoldingBalances = { date, holdings };
-
-        this.holdingBalancesByDate.push(latestHoldingBalances);
-      } else {
-        latestHoldingBalances.holdings = holdings;
-      }
-
-      lastDate = date;
     }
+
+    if (currentDate !== null) {
+      addHoldingBalancesAtDate(currentDate);
+    }
+
+    this.holdingBalancesByDateValue = holdingBalancesByDate;
+    this.holdingBalancesByDateComputed = true;
   }
 
   protected getChartDateMap({
@@ -2342,6 +2331,90 @@ export abstract class PortfolioCalculator {
     }
 
     return chartDateMap;
+  }
+
+  private getMarketPriceDates({
+    assetProfileIdentifier,
+    marketSymbolMap
+  }: {
+    assetProfileIdentifier: string;
+    marketSymbolMap: {
+      [date: string]: { [assetProfileIdentifier: string]: Big };
+    };
+  }): string[] {
+    let marketPriceDatesByIdentifier =
+      this.marketPriceDatesByMarketSymbolMap.get(marketSymbolMap);
+
+    if (!marketPriceDatesByIdentifier) {
+      marketPriceDatesByIdentifier = {};
+
+      this.marketPriceDatesByMarketSymbolMap.set(
+        marketSymbolMap,
+        marketPriceDatesByIdentifier
+      );
+    }
+
+    if (!marketPriceDatesByIdentifier[assetProfileIdentifier]) {
+      marketPriceDatesByIdentifier[assetProfileIdentifier] = Object.keys(
+        marketSymbolMap
+      )
+        .filter((date) => {
+          return !!marketSymbolMap[date][assetProfileIdentifier];
+        })
+        .sort();
+    }
+
+    return marketPriceDatesByIdentifier[assetProfileIdentifier];
+  }
+
+  private getDateRanges({
+    end,
+    start
+  }: {
+    end: Date;
+    start: Date;
+  }): DateRangeInterval[] {
+    const key = `${start.toISOString()}|${end.toISOString()}`;
+
+    if (this.dateRangesCache?.key === key) {
+      return this.dateRangesCache.dateRanges;
+    }
+
+    const dateRanges = (
+      [
+        '1d',
+        '1y',
+        '5y',
+        'max',
+        'mtd',
+        'wtd',
+        'ytd',
+        ...eachYearOfInterval({ end, start })
+          .filter((date) => {
+            return !isThisYear(date);
+          })
+          .map((date) => {
+            return format(date, 'yyyy');
+          })
+      ] as DateRange[]
+    ).map((dateRange): DateRangeInterval => {
+      const dateInterval = getIntervalFromDateRange({ dateRange });
+      let startDateOfDateRange = dateInterval.startDate;
+
+      if (isBefore(startDateOfDateRange, start)) {
+        startDateOfDateRange = start;
+      }
+
+      return {
+        dateRange,
+        endDateString: format(dateInterval.endDate, DATE_FORMAT),
+        startDateString: format(startDateOfDateRange, DATE_FORMAT)
+      };
+    });
+
+    this.dateRangesCache = { dateRanges, key };
+
+    return dateRanges;
   }
 
   protected getDividendYieldPercent({
