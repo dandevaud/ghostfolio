@@ -229,7 +229,7 @@ export class DataGatheringProcessor {
     try {
       Logger.log(
         `Historical market data gathering for missing values has been started for ${symbol} (${dataSource}) at ${format(
-          date!,
+          date ?? new Date(),
           DATE_FORMAT
         )}`,
         `DataGatheringProcessor (${GATHER_HISTORICAL_MARKET_DATA_PROCESS_JOB_NAME})`
@@ -293,7 +293,7 @@ export class DataGatheringProcessor {
 
       Logger.log(
         `Historical market data gathering for missing values has been completed for ${symbol} (${dataSource}) at ${format(
-          date!,
+          date ?? new Date(),
           DATE_FORMAT
         )}`,
         `DataGatheringProcessor (${GATHER_HISTORICAL_MARKET_DATA_PROCESS_JOB_NAME})`
