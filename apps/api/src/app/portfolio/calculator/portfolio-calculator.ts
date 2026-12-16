@@ -26,6 +26,7 @@ import {
   getIntervalFromDateRange
 } from '@ghostfolio/common/calculation-helper';
 import {
+  DATE_RANGES,
   INVESTMENT_ACTIVITY_TYPES,
   PORTFOLIO_SNAPSHOT_PROCESS_JOB_NAME,
   PORTFOLIO_SNAPSHOT_PROCESS_JOB_OPTIONS,
@@ -2293,7 +2294,7 @@ export abstract class PortfolioCalculator {
     chartDateMap[format(endDate, DATE_FORMAT)] = true;
 
     // Make sure some key dates are present
-    for (const dateRange of ['1d', '1y', '5y', 'max', 'mtd', 'wtd', 'ytd']) {
+    for (const dateRange of DATE_RANGES) {
       const { endDate: dateRangeEnd, startDate: dateRangeStart } =
         getIntervalFromDateRange({ dateRange });
 
@@ -2382,13 +2383,7 @@ export abstract class PortfolioCalculator {
 
     const dateRanges = (
       [
-        '1d',
-        '1y',
-        '5y',
-        'max',
-        'mtd',
-        'wtd',
-        'ytd',
+        ...DATE_RANGES,
         ...eachYearOfInterval({ end, start })
           .filter((date) => {
             return !isThisYear(date);
