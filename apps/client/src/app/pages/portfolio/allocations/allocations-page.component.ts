@@ -395,7 +395,6 @@ export class GfAllocationsPageComponent implements OnInit {
     } = {};
 
     let totalValueExcludingCashPositions = 0;
-    let totalValueInFunds = 0;
 
     for (const position of this.portfolioDetails.holdings) {
       const assetProfileIdentifier = getAssetProfileIdentifier(
@@ -471,8 +470,6 @@ export class GfAllocationsPageComponent implements OnInit {
         }
 
         if (position.assetProfile.holdings.length > 0) {
-          totalValueInFunds += this.holdings[assetProfileIdentifier].value;
-
           for (const {
             allocationInPercentage,
             name,
@@ -481,7 +478,7 @@ export class GfAllocationsPageComponent implements OnInit {
             const normalizedAssetName = this.normalizeAssetName(name);
             const value = isNumber(valueInBaseCurrency)
               ? valueInBaseCurrency
-              : allocationInPercentage * (position.valueInPercentage ?? 0);
+              : allocationInPercentage * position.allocationInPercentage;
 
             const holdingData = topHoldingsMap[normalizedAssetName];
 
@@ -642,7 +639,11 @@ export class GfAllocationsPageComponent implements OnInit {
         return {
           name,
           allocationInPercentage:
-            totalValueInFunds > 0 ? value / totalValueInFunds : 0,
+            (this.portfolioDetails.summary?.filteredValueInBaseCurrency ?? 0) >
+            0
+              ? value /
+                this.portfolioDetails.summary!.filteredValueInBaseCurrency!
+              : 0,
           parents: this.portfolioDetails.holdings
             .map((holding) => {
               if (holding.assetProfile.holdings.length > 0) {
