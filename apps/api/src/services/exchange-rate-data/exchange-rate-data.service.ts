@@ -77,13 +77,21 @@ export class ExchangeRateDataService {
         endDate
       );
 
+    const marketDataBySymbol = this.indexMarketDataBySymbol(currencyMarketData);
+    const firstActivityDatesByCurrency =
+      await this.getFirstActivityDatesForCurrencies([
+        ...currencies,
+        targetCurrency
+      ]);
+
     for (const currency of currencies) {
       exchangeRatesByCurrency[`${currency}${targetCurrency}`] =
         await this.getExchangeRates({
           startDate,
           currencyFrom: currency,
           currencyTo: targetCurrency,
-          currencyMarketData
+          currencyMarketData: marketDataBySymbol,
+          firstActivityDatesByCurrency
         });
 
       const dateStrings = Object.keys(
@@ -176,18 +184,77 @@ export class ExchangeRateDataService {
     return currencyMarketData;
   }
 
-  private async getFirstActivityDateForCurrency(
-    currency: string
-  ): Promise<Date> {
-    const result = await this.prismaService.order.aggregate({
-      _min: {
-        date: true
-      },
+  private indexMarketDataBySymbol(
+    currencyMarketData: MarketData[]
+  ): Map<string, Map<string, number>> {
+    const marketDataBySymbol = new Map<string, Map<string, number>>();
+
+    for (const { date, marketPrice, symbol } of currencyMarketData) {
+      let marketDataByDate = marketDataBySymbol.get(symbol);
+
+      if (!marketDataByDate) {
+        marketDataByDate = new Map();
+        marketDataBySymbol.set(symbol, marketDataByDate);
+      }
+
+      marketDataByDate.set(format(date, DATE_FORMAT), marketPrice);
+    }
+
+    return marketDataBySymbol;
+  }
+
+  private async getFirstActivityDatesForCurrencies(
+    currencies: string[]
+  ): Promise<Map<string, Date>> {
+    const symbolProfiles = await this.prismaService.symbolProfile.findMany({
+      select: { id: true, currency: true },
       where: {
-        OR: [{ SymbolProfile: { currency: currency } }]
+        currency: {
+          in: Array.from(new Set(currencies))
+        }
       }
     });
-    return result._min.date ?? new Date(0);
+
+    const currencyBySymbolProfileId = new Map<string, string>(
+      symbolProfiles.map(({ currency, id }) => {
+        return [id, currency];
+      })
+    );
+    const firstActivityDateByCurrency = new Map<string, Date>();
+
+    if (symbolProfiles.length > 0) {
+      const firstActivityDates = await this.prismaService.order.groupBy({
+        by: ['symbolProfileId'],
+        _min: {
+          date: true
+        },
+        where: {
+          symbolProfileId: {
+            in: symbolProfiles.map(({ id }) => {
+              return id;
+            })
+          }
+        }
+      });
+
+      for (const { _min, symbolProfileId } of firstActivityDates) {
+        const currency = currencyBySymbolProfileId.get(symbolProfileId);
+
+        if (currency && _min.date) {
+          const currentFirstActivityDate =
+            firstActivityDateByCurrency.get(currency);
+
+          if (
+            !currentFirstActivityDate ||
+            _min.date < currentFirstActivityDate
+          ) {
+            firstActivityDateByCurrency.set(currency, _min.date);
+          }
+        }
+      }
+    }
+
+    return firstActivityDateByCurrency;
   }
 
   public getCurrencies() {
@@ -580,19 +647,21 @@ export class ExchangeRateDataService {
     currencyFrom,
     currencyTo,
     endDate = new Date(),
+    firstActivityDatesByCurrency,
     startDate,
     currencyMarketData
   }: {
     currencyFrom: string;
     currencyTo: string;
     endDate?: Date;
+    firstActivityDatesByCurrency: Map<string, Date>;
     startDate: Date;
-    currencyMarketData: MarketData[];
+    currencyMarketData: Map<string, Map<string, number>>;
   }) {
     const firstCurrencyDate =
-      await this.getFirstActivityDateForCurrency(currencyFrom);
+      firstActivityDatesByCurrency.get(currencyFrom) ?? new Date(0);
     const firstTargetCurrencyDate =
-      await this.getFirstActivityDateForCurrency(currencyTo);
+      firstActivityDatesByCurrency.get(currencyTo) ?? new Date(0);
 
     if (
       isBefore(startDate, firstCurrencyDate) ||
@@ -627,81 +696,46 @@ export class ExchangeRateDataService {
 
     const symbol = `${currencyFrom}${currencyTo}`;
 
-    const marketData = currencyMarketData?.filter(
-      ({ symbol: marketDataSymbol }) => {
-        return marketDataSymbol === symbol;
-      }
-    );
+    const marketData = currencyMarketData.get(symbol);
 
-    if (marketData?.length > 0) {
-      for (const { date, marketPrice } of marketData) {
-        factors[format(date, DATE_FORMAT)] = marketPrice;
+    if (marketData && marketData.size > 0) {
+      for (const [dateString, marketPrice] of marketData) {
+        factors[dateString] = marketPrice;
       }
     } else {
       // Calculate indirectly via base currency
 
-      const marketPriceBaseCurrencyFromCurrency: {
-        [dateString: string]: number;
-      } = {};
-      const marketPriceBaseCurrencyToCurrency: {
-        [dateString: string]: number;
-      } = {};
-
-      try {
-        if (currencyFrom === DEFAULT_CURRENCY) {
-          for (const date of dates) {
-            marketPriceBaseCurrencyFromCurrency[format(date, DATE_FORMAT)] = 1;
-          }
-        } else {
-          const marketData = currencyMarketData?.filter(
-            ({ symbol: marketDataSymbol }) => {
-              return marketDataSymbol === `${DEFAULT_CURRENCY}${currencyFrom}`;
-            }
-          );
-
-          for (const { date, marketPrice } of marketData) {
-            marketPriceBaseCurrencyFromCurrency[format(date, DATE_FORMAT)] =
-              marketPrice;
-          }
-        }
-      } catch {}
-
-      try {
-        if (currencyTo === DEFAULT_CURRENCY) {
-          for (const date of dates) {
-            marketPriceBaseCurrencyToCurrency[format(date, DATE_FORMAT)] = 1;
-          }
-        } else {
-          const marketData = currencyMarketData?.filter(
-            ({ symbol: marketDataSymbol }) => {
-              return marketDataSymbol === `${DEFAULT_CURRENCY}${currencyTo}`;
-            }
-          );
-
-          for (const { date, marketPrice } of marketData) {
-            marketPriceBaseCurrencyToCurrency[format(date, DATE_FORMAT)] =
-              marketPrice;
-          }
-        }
-      } catch {}
+      const marketPriceBaseCurrencyFromCurrency =
+        currencyFrom === DEFAULT_CURRENCY
+          ? undefined
+          : currencyMarketData.get(`${DEFAULT_CURRENCY}${currencyFrom}`);
+      const marketPriceBaseCurrencyToCurrency =
+        currencyTo === DEFAULT_CURRENCY
+          ? undefined
+          : currencyMarketData.get(`${DEFAULT_CURRENCY}${currencyTo}`);
 
       for (const date of dates) {
+        const dateString = format(date, DATE_FORMAT);
+
         try {
-          const factor =
-            (1 /
-              marketPriceBaseCurrencyFromCurrency[format(date, DATE_FORMAT)]) *
-            marketPriceBaseCurrencyToCurrency[format(date, DATE_FORMAT)];
+          const marketPriceFrom =
+            currencyFrom === DEFAULT_CURRENCY
+              ? 1
+              : (marketPriceBaseCurrencyFromCurrency?.get(dateString) ?? NaN);
+          const marketPriceTo =
+            currencyTo === DEFAULT_CURRENCY
+              ? 1
+              : (marketPriceBaseCurrencyToCurrency?.get(dateString) ?? NaN);
+
+          const factor = (1 / marketPriceFrom) * marketPriceTo;
 
           if (isNaN(factor)) {
             throw new Error('Exchange rate is not a number');
           } else {
-            factors[format(date, DATE_FORMAT)] = factor;
+            factors[dateString] = factor;
           }
         } catch {
-          let errorMessage = `No exchange rate has been found for ${currencyFrom}${currencyTo} at ${format(
-            date,
-            DATE_FORMAT
-          )}. Please complement market data for ${DEFAULT_CURRENCY}${currencyFrom}`;
+          let errorMessage = `No exchange rate has been found for ${currencyFrom}${currencyTo} at ${dateString}. Please complement market data for ${DEFAULT_CURRENCY}${currencyFrom}`;
 
           if (DEFAULT_CURRENCY !== currencyTo) {
             errorMessage = `${errorMessage} and ${DEFAULT_CURRENCY}${currencyTo}`;

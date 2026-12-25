@@ -363,7 +363,12 @@ describe('ActivitiesService', () => {
 
       const service = createActivitiesService({
         exchangeRateDataService: {
-          toCurrencyAtDate: jest.fn().mockResolvedValue(0)
+          toCurrencyAtDate: jest.fn().mockResolvedValue(0),
+          toCurrencyAtDateBulk: jest
+            .fn()
+            .mockImplementation((conversions) =>
+              Promise.resolve(conversions.map(() => 0))
+            )
         } as unknown as ExchangeRateDataService,
         prismaService: {
           order: {
@@ -612,6 +617,7 @@ describe('ActivitiesService', () => {
         filters,
         userCurrency: 'USD',
         userId: 'user-id',
+        withCount: false,
         withExcludedAccountsAndActivities: false
       });
       expect(getSplitsByUserId).toHaveBeenCalledWith({ userId: 'user-id' });
@@ -638,6 +644,7 @@ describe('ActivitiesService', () => {
         filters: undefined,
         userCurrency: 'USD',
         userId: 'user-id',
+        withCount: false,
         withExcludedAccountsAndActivities: true
       });
     });

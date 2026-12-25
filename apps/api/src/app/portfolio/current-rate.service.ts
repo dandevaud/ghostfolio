@@ -16,7 +16,6 @@ import { utc } from '@date-fns/utc';
 import { Injectable } from '@nestjs/common';
 import { Type as ActivityType } from '@prisma/client';
 import { isBefore, isSameDay } from 'date-fns';
-import { uniqBy } from 'lodash-es';
 
 import { GetValueObject } from './interfaces/get-value-object.interface';
 import { GetValuesObject } from './interfaces/get-values-object.interface';
@@ -49,6 +48,44 @@ export class CurrentRateService {
 
     const quoteErrors: ResponseError['errors'] = [];
     const values: GetValueObject[] = [];
+    const seenValueKeys = new Set<string>();
+    const latestValueByAssetProfileIdentifier = new Map<
+      string,
+      GetValueObject
+    >();
+    const todayValueByAssetProfileIdentifier = new Map<
+      string,
+      GetValueObject
+    >();
+
+    const addValue = (value: GetValueObject) => {
+      const assetProfileIdentifier = getAssetProfileIdentifier(value);
+      const valueKey = `${value.date.getTime()}-${assetProfileIdentifier}`;
+
+      if (seenValueKeys.has(valueKey)) {
+        return;
+      }
+
+      seenValueKeys.add(valueKey);
+      values.push(value);
+
+      if (isSameDay(value.date, today, { in: utc })) {
+        todayValueByAssetProfileIdentifier.set(assetProfileIdentifier, value);
+      }
+
+      if (value.marketPrice) {
+        const latestValue = latestValueByAssetProfileIdentifier.get(
+          assetProfileIdentifier
+        );
+
+        if (!latestValue || value.date > latestValue.date) {
+          latestValueByAssetProfileIdentifier.set(
+            assetProfileIdentifier,
+            value
+          );
+        }
+      }
+    };
 
     if (includesToday) {
       const quotes = await this.dataProviderService.getQuotes({
@@ -64,7 +101,7 @@ export class CurrentRateService {
         }
 
         if (quote?.marketPrice) {
-          values.push({
+          addValue({
             dataSource,
             symbol,
             date: today,
@@ -108,106 +145,97 @@ export class CurrentRateService {
           marketPrice,
           symbol
         }))
-        .forEach((value) => values.push(value));
+        .forEach(addValue);
     }
 
-    const response: GetValuesObject = {
-      dataProviderInfos,
-      errors: quoteErrors.map(({ dataSource, symbol }) => {
-        return { dataSource, symbol };
-      }),
-      values: uniqBy(values, ({ dataSource, date, symbol }) => {
-        return `${date}-${getAssetProfileIdentifier({ dataSource, symbol })}`;
-      })
-    };
-
     if (includesToday) {
-      const assetProfileIdentifiersWithoutQuotes = [
+      const assetProfileIdentifiersForFallback = new Map<
+        string,
+        AssetProfileIdentifier
+      >();
+
+      for (const { dataSource, symbol } of [
         ...quoteErrors,
-        ...dataGatheringItems.filter(({ dataSource, symbol }) => {
-          return !assetProfileIdentifiersWithQuotes.some(
-            (assetProfileIdentifier) => {
-              return (
-                assetProfileIdentifier.dataSource === dataSource &&
-                assetProfileIdentifier.symbol === symbol
-              );
-            }
-          );
-        })
-      ];
+        ...dataGatheringItems
+      ]) {
+        const assetProfileIdentifier = getAssetProfileIdentifier({
+          dataSource,
+          symbol
+        });
 
-      for (const {
-        dataSource,
-        symbol
-      } of assetProfileIdentifiersWithoutQuotes) {
+        if (!assetProfileIdentifiersForFallback.has(assetProfileIdentifier)) {
+          assetProfileIdentifiersForFallback.set(assetProfileIdentifier, {
+            dataSource,
+            symbol
+          });
+        }
+      }
+
+      for (const [
+        assetProfileIdentifier,
+        { dataSource, symbol }
+      ] of assetProfileIdentifiersForFallback) {
+        const todayValue = todayValueByAssetProfileIdentifier.get(
+          assetProfileIdentifier
+        );
+
+        if (todayValue) {
+          const latestValue = latestValueByAssetProfileIdentifier.get(
+            assetProfileIdentifier
+          );
+
+          if (latestValue) {
+            todayValue.marketPrice = latestValue.marketPrice;
+          }
+
+          continue;
+        }
+
         try {
-          // If missing quote, fallback to the latest available historical market price
-          let value: GetValueObject | undefined = response.values.find(
-            (currentValue) => {
-              return (
-                currentValue.dataSource === dataSource &&
-                currentValue.symbol === symbol &&
-                isSameDay(currentValue.date, today, { in: utc })
-              );
-            }
-          );
+          // Fallback to the latest available historical market price which is
+          // usually already part of the loaded values
+          let marketPrice = latestValueByAssetProfileIdentifier.get(
+            assetProfileIdentifier
+          )?.marketPrice;
 
-          if (!value) {
+          if (!marketPrice) {
             const latestMarketData = await this.marketDataService.getLatest({
               dataSource,
               symbol
             });
 
-            let marketPrice = latestMarketData?.marketPrice;
-
-            if (!marketPrice) {
-              // Fallback to unit price of latest buy or sell activity
-              const latestActivity =
-                await this.activitiesService.getLatestActivity({
-                  dataSource,
-                  symbol,
-                  types: [ActivityType.BUY, ActivityType.SELL]
-                });
-
-              marketPrice = latestActivity?.unitPrice ?? 0;
-            }
-
-            value = {
-              dataSource,
-              marketPrice,
-              symbol,
-              date: today
-            };
-
-            response.values.push(value);
+            marketPrice = latestMarketData?.marketPrice;
           }
 
-          const [latestValue] = response.values
-            .filter((currentValue) => {
-              return (
-                currentValue.dataSource === dataSource &&
-                currentValue.marketPrice &&
-                currentValue.symbol === symbol
-              );
-            })
-            .sort((a, b) => {
-              if (a.date < b.date) {
-                return 1;
-              }
+          if (!marketPrice) {
+            // Fallback to unit price of latest buy or sell activity
+            const latestActivity =
+              await this.activitiesService.getLatestActivity({
+                dataSource,
+                symbol,
+                types: [ActivityType.BUY, ActivityType.SELL]
+              });
 
-              if (a.date > b.date) {
-                return -1;
-              }
+            marketPrice = latestActivity?.unitPrice ?? 0;
+          }
 
-              return 0;
-            });
-
-          value.marketPrice = latestValue.marketPrice;
+          addValue({
+            dataSource,
+            marketPrice,
+            symbol,
+            date: today
+          });
         } catch {}
       }
     }
 
-    return response;
+    return {
+      dataProviderInfos,
+      errors: quoteErrors.map(({ dataSource, symbol }) => {
+        return { dataSource, symbol };
+      }),
+      values
+    };
   }
 
   private containsToday({
