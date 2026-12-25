@@ -844,6 +844,39 @@ export abstract class PortfolioCalculatorExtended extends PortfolioCalculator {
 
       const exchangeRateAtActivityDate = exchangeRates[activity.date];
 
+      if (activity.itemType === 'price') {
+        this.applyPricePoint({
+          activity,
+          currentExchangeRate,
+          currentValues,
+          currentValuesWithCurrencyEffect,
+          dividendValuesWithCurrencyEffect,
+          dividends,
+          dividendsAtStartDateWithCurrencyEffect,
+          dividendsWithCurrencyEffect,
+          exchangeRateAtActivityDate,
+          fees,
+          feesAtStartDate,
+          feesAtStartDateWithCurrencyEffect,
+          feesWithCurrencyEffect,
+          grossPerformanceAtStartDate,
+          grossPerformanceAtStartDateWithCurrencyEffect,
+          grossPerformanceFromSells,
+          grossPerformanceFromSellsWithCurrencyEffect,
+          investmentValuesAccumulated,
+          investmentValuesAccumulatedWithCurrencyEffect,
+          investmentValuesWithCurrencyEffect,
+          items,
+          netPerformanceValues,
+          netPerformanceValuesWithCurrencyEffect,
+          totalInvestment,
+          totalInvestmentWithCurrencyEffect,
+          totalQuantity
+        });
+
+        continue;
+      }
+
       if (activity.itemType === 'start') {
         // Take the unit price of the activity as the market price if there are no
         // activities of this symbol before the start date

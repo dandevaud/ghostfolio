@@ -63,7 +63,6 @@ import { AssetSubClass, DataSource } from '@prisma/client';
 import { Big } from 'big.js';
 import { plainToClass } from 'class-transformer';
 import {
-  addMilliseconds,
   differenceInDays,
   eachDayOfInterval,
   eachYearOfInterval,
@@ -82,6 +81,40 @@ import {
   subDays
 } from 'date-fns';
 import { groupBy, mapValues, sortBy, uniqBy } from 'lodash-es';
+
+interface MarketPricePoint {
+  date: string;
+  price: Big;
+}
+
+interface ApplyPricePointParams {
+  activity: PortfolioCalculatorActivityItem;
+  currentExchangeRate?: number;
+  currentValues: { [date: string]: Big };
+  currentValuesWithCurrencyEffect: { [date: string]: Big };
+  dividendValuesWithCurrencyEffect: { [date: string]: Big };
+  dividends: Big;
+  dividendsAtStartDateWithCurrencyEffect: Big;
+  dividendsWithCurrencyEffect: Big;
+  exchangeRateAtActivityDate?: number;
+  fees: Big;
+  feesAtStartDate: Big;
+  feesAtStartDateWithCurrencyEffect: Big;
+  feesWithCurrencyEffect: Big;
+  grossPerformanceAtStartDate: Big;
+  grossPerformanceAtStartDateWithCurrencyEffect: Big;
+  grossPerformanceFromSells: Big;
+  grossPerformanceFromSellsWithCurrencyEffect: Big;
+  investmentValuesAccumulated: { [date: string]: Big };
+  investmentValuesAccumulatedWithCurrencyEffect: { [date: string]: Big };
+  investmentValuesWithCurrencyEffect: { [date: string]: Big };
+  items: HoldingValuationItem[];
+  netPerformanceValues: { [date: string]: Big };
+  netPerformanceValuesWithCurrencyEffect: { [date: string]: Big };
+  totalInvestment: Big;
+  totalInvestmentWithCurrencyEffect: Big;
+  totalQuantity: Big;
+}
 
 export abstract class PortfolioCalculator {
   protected static readonly ENABLE_LOGGING = false;
@@ -110,9 +143,9 @@ export abstract class PortfolioCalculator {
   };
   private holdingBalancesByDateComputed = false;
   private holdingBalancesByDateValue: HoldingBalancesAtDate[] = [];
-  private marketPriceDatesByMarketSymbolMap = new WeakMap<
+  private marketPriceSeriesByMarketSymbolMap = new WeakMap<
     object,
-    { [assetProfileIdentifier: string]: string[] }
+    Map<string, MarketPricePoint[]>
   >();
   protected portfolioSnapshotService: PortfolioSnapshotService;
   protected redisCacheService: RedisCacheService;
@@ -815,8 +848,7 @@ export abstract class PortfolioCalculator {
       return { ...activity };
     });
 
-    // Add a synthetic activity at the start and the end date
-    activitiesWithMarketPrices.push({
+    const startPlaceholder: PortfolioCalculatorActivityItem = {
       assetProfile,
       date: startDateString,
       fee: new Big(0),
@@ -825,9 +857,9 @@ export abstract class PortfolioCalculator {
       quantity: new Big(0),
       type: 'BUY',
       unitPrice: unitPriceAtStartDate
-    });
+    };
 
-    activitiesWithMarketPrices.push({
+    const endPlaceholder: PortfolioCalculatorActivityItem = {
       assetProfile,
       date: endDateString,
       fee: new Big(0),
@@ -836,7 +868,7 @@ export abstract class PortfolioCalculator {
       quantity: new Big(0),
       type: 'BUY',
       unitPrice: unitPriceAtEndDate
-    });
+    };
 
     // Fall back to the unit price of the most recent BUY / SELL activity for
     // the chart dates before the first known market price of the symbol
@@ -847,19 +879,23 @@ export abstract class PortfolioCalculator {
       [date: string]: PortfolioCalculatorActivityItem[];
     } = {};
 
-    for (const activity of activitiesWithMarketPrices) {
-      activitiesByDate[activity.date] = activitiesByDate[activity.date] ?? [];
+    for (const activity of [
+      ...activitiesWithMarketPrices,
+      startPlaceholder,
+      endPlaceholder
+    ]) {
+      activitiesByDate[activity.date] ??= [];
       activitiesByDate[activity.date].push(activity);
     }
 
     // Carry forward the market prices of all dates, not only of the chart
     // dates, as sparse market data (e.g. MANUAL) can be between two chart dates
-    const marketPriceDates = this.getMarketPriceDates({
-      assetProfileIdentifier,
-      marketSymbolMap
-    });
+    const marketPriceSeries =
+      this.getMarketPriceSeries(marketSymbolMap).get(assetProfileIdentifier) ??
+      [];
 
-    let indexOfMarketPriceDate = 0;
+    const pricePointActivities: PortfolioCalculatorActivityItem[] = [];
+    let indexOfMarketPrice = 0;
 
     for (const dateString of chartDates) {
       if (dateString < startDateString) {
@@ -869,15 +905,11 @@ export abstract class PortfolioCalculator {
       }
 
       while (
-        indexOfMarketPriceDate < marketPriceDates.length &&
-        marketPriceDates[indexOfMarketPriceDate] <= dateString
+        indexOfMarketPrice < marketPriceSeries.length &&
+        marketPriceSeries[indexOfMarketPrice].date <= dateString
       ) {
-        lastMarketPrice =
-          marketSymbolMap[marketPriceDates[indexOfMarketPriceDate]][
-            assetProfileIdentifier
-          ];
-
-        indexOfMarketPriceDate += 1;
+        lastMarketPrice = marketPriceSeries[indexOfMarketPrice].price;
+        indexOfMarketPrice += 1;
       }
 
       const activitiesOfDate = activitiesByDate[dateString];
@@ -898,12 +930,13 @@ export abstract class PortfolioCalculator {
           activity.unitPriceFromMarketData = unitPrice;
         }
       } else if (dateString >= dateStringOfFirstActivity) {
-        activitiesWithMarketPrices.push({
+        pricePointActivities.push({
           assetProfile,
           unitPrice,
           date: dateString,
           fee: new Big(0),
           feeInBaseCurrency: new Big(0),
+          itemType: 'price',
           quantity: new Big(0),
           type: 'BUY',
           unitPriceFromMarketData: unitPrice
@@ -911,19 +944,65 @@ export abstract class PortfolioCalculator {
       }
     }
 
-    // Sort the activities so that the start and end placeholder activities
-    // are at the correct position
-    return sortBy(activitiesWithMarketPrices, ({ date, itemType }) => {
-      let sortIndex = new Date(date);
+    // Insert the start and end placeholders into the already sorted activities
+    const sortedActivities: PortfolioCalculatorActivityItem[] = [];
+    let isStartInserted = false;
+    let isEndInserted = false;
 
-      if (itemType === 'end') {
-        sortIndex = addMilliseconds(sortIndex, 1);
-      } else if (itemType === 'start') {
-        sortIndex = addMilliseconds(sortIndex, -1);
+    for (const activity of activitiesWithMarketPrices) {
+      if (!isStartInserted && activity.date >= startDateString) {
+        sortedActivities.push(startPlaceholder);
+        isStartInserted = true;
       }
 
-      return sortIndex.getTime();
-    });
+      if (!isEndInserted && activity.date > endDateString) {
+        sortedActivities.push(endPlaceholder);
+        isEndInserted = true;
+      }
+
+      sortedActivities.push(activity);
+    }
+
+    if (!isStartInserted) {
+      sortedActivities.push(startPlaceholder);
+    }
+
+    if (!isEndInserted) {
+      sortedActivities.push(endPlaceholder);
+    }
+
+    // Both lists are sorted by ISO date string, so merge them directly
+    const activitiesAndPricePoints: PortfolioCalculatorActivityItem[] = [];
+    let indexOfActivity = 0;
+    let indexOfPricePoint = 0;
+
+    while (
+      indexOfActivity < sortedActivities.length &&
+      indexOfPricePoint < pricePointActivities.length
+    ) {
+      if (
+        sortedActivities[indexOfActivity].date <=
+        pricePointActivities[indexOfPricePoint].date
+      ) {
+        activitiesAndPricePoints.push(sortedActivities[indexOfActivity]);
+        indexOfActivity += 1;
+      } else {
+        activitiesAndPricePoints.push(pricePointActivities[indexOfPricePoint]);
+        indexOfPricePoint += 1;
+      }
+    }
+
+    while (indexOfActivity < sortedActivities.length) {
+      activitiesAndPricePoints.push(sortedActivities[indexOfActivity]);
+      indexOfActivity += 1;
+    }
+
+    while (indexOfPricePoint < pricePointActivities.length) {
+      activitiesAndPricePoints.push(pricePointActivities[indexOfPricePoint]);
+      indexOfPricePoint += 1;
+    }
+
+    return activitiesAndPricePoints;
   }
 
   public getDataProviderInfos() {
@@ -1079,6 +1158,104 @@ export abstract class PortfolioCalculator {
     };
   }
 
+  protected applyPricePoint({
+    activity,
+    currentExchangeRate,
+    currentValues,
+    currentValuesWithCurrencyEffect,
+    dividendValuesWithCurrencyEffect,
+    dividends,
+    dividendsAtStartDateWithCurrencyEffect,
+    dividendsWithCurrencyEffect,
+    exchangeRateAtActivityDate,
+    fees,
+    feesAtStartDate,
+    feesAtStartDateWithCurrencyEffect,
+    feesWithCurrencyEffect,
+    grossPerformanceAtStartDate,
+    grossPerformanceAtStartDateWithCurrencyEffect,
+    grossPerformanceFromSells,
+    grossPerformanceFromSellsWithCurrencyEffect,
+    investmentValuesAccumulated,
+    investmentValuesAccumulatedWithCurrencyEffect,
+    investmentValuesWithCurrencyEffect,
+    items,
+    netPerformanceValues,
+    netPerformanceValuesWithCurrencyEffect,
+    totalInvestment,
+    totalInvestmentWithCurrencyEffect,
+    totalQuantity
+  }: ApplyPricePointParams): void {
+    const marketPriceInBaseCurrency =
+      activity.unitPriceFromMarketData?.mul(currentExchangeRate ?? 1) ??
+      new Big(0);
+    const marketPriceInBaseCurrencyWithCurrencyEffect =
+      activity.unitPriceFromMarketData?.mul(exchangeRateAtActivityDate ?? 1) ??
+      new Big(0);
+
+    const valueOfInvestment = totalQuantity.mul(marketPriceInBaseCurrency);
+    const valueOfInvestmentWithCurrencyEffect = totalQuantity.mul(
+      marketPriceInBaseCurrencyWithCurrencyEffect
+    );
+
+    const newGrossPerformance = valueOfInvestment
+      .minus(totalInvestment)
+      .plus(grossPerformanceFromSells)
+      .plus(dividends);
+    const newGrossPerformanceWithCurrencyEffect =
+      valueOfInvestmentWithCurrencyEffect
+        .minus(totalInvestmentWithCurrencyEffect)
+        .plus(grossPerformanceFromSellsWithCurrencyEffect)
+        .plus(dividendsWithCurrencyEffect);
+
+    currentValues[activity.date] = valueOfInvestment;
+
+    currentValuesWithCurrencyEffect[activity.date] =
+      valueOfInvestmentWithCurrencyEffect;
+
+    dividendValuesWithCurrencyEffect[activity.date] =
+      dividendsWithCurrencyEffect.minus(dividendsAtStartDateWithCurrencyEffect);
+
+    netPerformanceValues[activity.date] = newGrossPerformance
+      .minus(grossPerformanceAtStartDate)
+      .minus(fees.minus(feesAtStartDate));
+
+    netPerformanceValuesWithCurrencyEffect[activity.date] =
+      newGrossPerformanceWithCurrencyEffect
+        .minus(grossPerformanceAtStartDateWithCurrencyEffect)
+        .minus(feesWithCurrencyEffect.minus(feesAtStartDateWithCurrencyEffect));
+
+    investmentValuesAccumulated[activity.date] = totalInvestment;
+
+    investmentValuesAccumulatedWithCurrencyEffect[activity.date] =
+      totalInvestmentWithCurrencyEffect;
+
+    investmentValuesWithCurrencyEffect[activity.date] ??= new Big(0);
+
+    items.push({
+      fees,
+      feesWithCurrencyEffect,
+      grossPerformance: newGrossPerformance,
+      grossPerformanceWithCurrencyEffect: newGrossPerformanceWithCurrencyEffect,
+      transactionInvestment: new Big(0),
+      transactionInvestmentWithCurrencyEffect: new Big(0),
+      date: activity.date,
+      investment: totalInvestment,
+      investmentBeforeTransaction: totalInvestment,
+      investmentBeforeTransactionWithCurrencyEffect:
+        totalInvestmentWithCurrencyEffect,
+      investmentWithCurrencyEffect: totalInvestmentWithCurrencyEffect,
+      itemType: activity.itemType,
+      quantity: totalQuantity,
+      type: activity.type,
+      value: valueOfInvestment,
+      valueBeforeTransaction: valueOfInvestment,
+      valueBeforeTransactionWithCurrencyEffect:
+        valueOfInvestmentWithCurrencyEffect,
+      valueWithCurrencyEffect: valueOfInvestmentWithCurrencyEffect
+    });
+  }
+
   protected getHoldingValuation({
     activities,
     exchangeRates,
@@ -1148,6 +1325,39 @@ export abstract class PortfolioCalculator {
       }
 
       const exchangeRateAtActivityDate = exchangeRates[activity.date];
+
+      if (activity.itemType === 'price') {
+        this.applyPricePoint({
+          activity,
+          currentExchangeRate,
+          currentValues,
+          currentValuesWithCurrencyEffect,
+          dividendValuesWithCurrencyEffect,
+          dividends,
+          dividendsAtStartDateWithCurrencyEffect,
+          dividendsWithCurrencyEffect,
+          exchangeRateAtActivityDate,
+          fees,
+          feesAtStartDate,
+          feesAtStartDateWithCurrencyEffect,
+          feesWithCurrencyEffect,
+          grossPerformanceAtStartDate,
+          grossPerformanceAtStartDateWithCurrencyEffect,
+          grossPerformanceFromSells,
+          grossPerformanceFromSellsWithCurrencyEffect,
+          investmentValuesAccumulated,
+          investmentValuesAccumulatedWithCurrencyEffect,
+          investmentValuesWithCurrencyEffect,
+          items,
+          netPerformanceValues,
+          netPerformanceValuesWithCurrencyEffect,
+          totalInvestment,
+          totalInvestmentWithCurrencyEffect,
+          totalQuantity
+        });
+
+        continue;
+      }
 
       if (activity.itemType === 'start') {
         // Take the unit price of the activity as the market price if there are no
@@ -2334,38 +2544,54 @@ export abstract class PortfolioCalculator {
     return chartDateMap;
   }
 
-  private getMarketPriceDates({
-    assetProfileIdentifier,
-    marketSymbolMap
-  }: {
-    assetProfileIdentifier: string;
-    marketSymbolMap: {
-      [date: string]: { [assetProfileIdentifier: string]: Big };
-    };
-  }): string[] {
-    let marketPriceDatesByIdentifier =
-      this.marketPriceDatesByMarketSymbolMap.get(marketSymbolMap);
+  private getMarketPriceSeries(marketSymbolMap: {
+    [date: string]: { [assetProfileIdentifier: string]: Big };
+  }): Map<string, MarketPricePoint[]> {
+    let marketPriceSeriesByIdentifier =
+      this.marketPriceSeriesByMarketSymbolMap.get(marketSymbolMap);
 
-    if (!marketPriceDatesByIdentifier) {
-      marketPriceDatesByIdentifier = {};
+    if (!marketPriceSeriesByIdentifier) {
+      marketPriceSeriesByIdentifier = new Map();
 
-      this.marketPriceDatesByMarketSymbolMap.set(
+      for (const [date, marketPricesByIdentifier] of Object.entries(
+        marketSymbolMap
+      )) {
+        for (const [assetProfileIdentifier, price] of Object.entries(
+          marketPricesByIdentifier
+        )) {
+          if (!price) {
+            continue;
+          }
+
+          let marketPriceSeries = marketPriceSeriesByIdentifier.get(
+            assetProfileIdentifier
+          );
+
+          if (!marketPriceSeries) {
+            marketPriceSeries = [];
+            marketPriceSeriesByIdentifier.set(
+              assetProfileIdentifier,
+              marketPriceSeries
+            );
+          }
+
+          marketPriceSeries.push({ date, price });
+        }
+      }
+
+      for (const marketPriceSeries of marketPriceSeriesByIdentifier.values()) {
+        marketPriceSeries.sort((a, b) => {
+          return a.date.localeCompare(b.date);
+        });
+      }
+
+      this.marketPriceSeriesByMarketSymbolMap.set(
         marketSymbolMap,
-        marketPriceDatesByIdentifier
+        marketPriceSeriesByIdentifier
       );
     }
 
-    if (!marketPriceDatesByIdentifier[assetProfileIdentifier]) {
-      marketPriceDatesByIdentifier[assetProfileIdentifier] = Object.keys(
-        marketSymbolMap
-      )
-        .filter((date) => {
-          return !!marketSymbolMap[date][assetProfileIdentifier];
-        })
-        .sort();
-    }
-
-    return marketPriceDatesByIdentifier[assetProfileIdentifier];
+    return marketPriceSeriesByIdentifier;
   }
 
   private getDateRanges({

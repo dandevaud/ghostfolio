@@ -4,7 +4,7 @@ import { PortfolioCalculatorActivity } from './portfolio-calculator-activity.int
 
 export interface PortfolioCalculatorActivityItem extends PortfolioCalculatorActivity {
   feeInBaseCurrencyWithCurrencyEffect?: Big;
-  itemType?: 'end' | 'start';
+  itemType?: 'end' | 'price' | 'start';
   unitPriceFromMarketData?: Big;
   unitPriceInBaseCurrency?: Big;
   unitPriceInBaseCurrencyWithCurrencyEffect?: Big;

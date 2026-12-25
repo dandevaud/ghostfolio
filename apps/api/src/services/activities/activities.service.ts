@@ -633,6 +633,7 @@ export class ActivitiesService {
     types,
     userCurrency,
     userId,
+    withCount = true,
     withExcludedAccountsAndActivities = false
   }: {
     endDate?: Date;
@@ -646,6 +647,7 @@ export class ActivitiesService {
     types?: ActivityType[];
     userCurrency: string;
     userId: string;
+    withCount?: boolean;
     withExcludedAccountsAndActivities?: boolean;
   }): Promise<ActivitiesResponse> {
     let orderBy: Prisma.Enumerable<Prisma.OrderOrderByWithRelationInput> = [
@@ -694,7 +696,9 @@ export class ActivitiesService {
         },
         orderBy: [...orderBy, { id: sortDirection }]
       }),
-      this.prismaService.order.count({ where })
+      withCount
+        ? this.prismaService.order.count({ where })
+        : Promise.resolve(undefined)
     ]);
 
     for (const order of orders) {
@@ -736,14 +740,78 @@ export class ActivitiesService {
       assetProfileIdentifiers
     );
 
-    const activities: Activity[] = await Promise.all(
-      ordersWithSymbolProfile.map(async (order) => {
-        const assetProfile = assetProfiles.find(({ dataSource, symbol }) => {
-          return (
-            dataSource === order.SymbolProfile.dataSource &&
-            symbol === order.SymbolProfile.symbol
-          );
-        });
+    const assetProfilesByIdentifier = new Map(
+      assetProfiles.map((assetProfile) => {
+        return [getAssetProfileIdentifier(assetProfile), assetProfile];
+      })
+    );
+
+    const CONVERSIONS_CHUNK_SIZE = 10000;
+    const conversions: {
+      value: number;
+      fromCurrency: string;
+      toCurrency: string;
+      date: Date;
+    }[] = [];
+    const valuesByOrder: number[] = [];
+
+    for (const order of ordersWithSymbolProfile) {
+      const fromCurrency = order.currency ?? order.SymbolProfile.currency;
+      const value = new Big(order.quantity).mul(order.unitPrice).toNumber();
+
+      valuesByOrder.push(value);
+
+      conversions.push(
+        {
+          value: order.fee,
+          fromCurrency,
+          toCurrency: order.SymbolProfile.currency,
+          date: order.date
+        },
+        {
+          value: order.fee,
+          fromCurrency,
+          toCurrency: userCurrency,
+          date: order.date
+        },
+        {
+          value: order.unitPrice,
+          fromCurrency,
+          toCurrency: order.SymbolProfile.currency,
+          date: order.date
+        },
+        {
+          value,
+          fromCurrency,
+          toCurrency: userCurrency,
+          date: order.date
+        }
+      );
+    }
+
+    const conversionResults: (number | undefined)[] = new Array(
+      conversions.length
+    );
+
+    for (let i = 0; i < conversions.length; i += CONVERSIONS_CHUNK_SIZE) {
+      const chunkResults =
+        await this.exchangeRateDataService.toCurrencyAtDateBulk(
+          conversions.slice(i, i + CONVERSIONS_CHUNK_SIZE)
+        );
+
+      for (let j = 0; j < chunkResults.length; j += 1) {
+        conversionResults[i + j] = chunkResults[j];
+      }
+    }
+
+    const activities: Activity[] = ordersWithSymbolProfile.map(
+      (order, index) => {
+        const assetProfile = assetProfilesByIdentifier.get(
+          getAssetProfileIdentifier({
+            dataSource: order.SymbolProfile.dataSource,
+            symbol: order.SymbolProfile.symbol
+          })
+        );
 
         if (!assetProfile) {
           throw new Error(
@@ -751,53 +819,21 @@ export class ActivitiesService {
           );
         }
 
-        const value = new Big(order.quantity).mul(order.unitPrice).toNumber();
-
-        const [
-          feeInAssetProfileCurrency = 0,
-          feeInBaseCurrency = 0,
-          unitPriceInAssetProfileCurrency = 0,
-          valueInBaseCurrency = 0
-        ] = await Promise.all([
-          this.exchangeRateDataService.toCurrencyAtDate(
-            order.fee,
-            order.currency ?? order.SymbolProfile.currency,
-            order.SymbolProfile.currency,
-            order.date
-          ),
-          this.exchangeRateDataService.toCurrencyAtDate(
-            order.fee,
-            order.currency ?? order.SymbolProfile.currency,
-            userCurrency,
-            order.date
-          ),
-          this.exchangeRateDataService.toCurrencyAtDate(
-            order.unitPrice,
-            order.currency ?? order.SymbolProfile.currency,
-            order.SymbolProfile.currency,
-            order.date
-          ),
-          this.exchangeRateDataService.toCurrencyAtDate(
-            value,
-            order.currency ?? order.SymbolProfile.currency,
-            userCurrency,
-            order.date
-          )
-        ]);
+        const offset = index * 4;
 
         return {
           ...omit(order, ['SymbolProfile']),
           assetProfile,
-          feeInAssetProfileCurrency,
-          feeInBaseCurrency,
-          unitPriceInAssetProfileCurrency,
-          value,
-          valueInBaseCurrency
+          feeInAssetProfileCurrency: conversionResults[offset] ?? 0,
+          feeInBaseCurrency: conversionResults[offset + 1] ?? 0,
+          unitPriceInAssetProfileCurrency: conversionResults[offset + 2] ?? 0,
+          value: valuesByOrder[index],
+          valueInBaseCurrency: conversionResults[offset + 3] ?? 0
         };
-      })
+      }
     );
 
-    return { activities, count };
+    return { activities, count: count ?? orders.length };
   }
 
   /**
@@ -828,6 +864,7 @@ export class ActivitiesService {
         filters,
         userCurrency,
         userId,
+        withCount: false,
         withExcludedAccountsAndActivities
       }),
       this.assetProfileSplitService.getSplitsByUserId({ userId })
